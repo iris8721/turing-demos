@@ -1,0 +1,118 @@
+const classifier := "mnist.cnn"
+const tunedClassifier := "trained.cnn"
+const cnnSignature := 16#314E4E43
+const cnnSize := (4 * 4 + 1) * 16 + (3 * 3 * 16 + 1) * 32 + (3 * 3 * 32 + 1) * 48 + (4 * 4 * 48 + 1) * 128 + 129 * 10
+const cnnNodes := pixels + 13 * 13 * 16 + 6 * 6 * 32 + 4 * 4 * 48 + 128 + 10
+const logits := cnnNodes - 9
+
+type Convolution : record
+    src, dst, pitch, stride, rowStep, rows, span, channels, width, filters, bias : int
+end record
+var stages : array 1 .. 5 of Convolution
+var kernels : array 1 .. cnnSize of real4
+var activation : array 1 .. cnnNodes of real
+
+% Channels are contiguous. The two dense layers are single-position convolutions.
+procedure stage (n, size, stride, channels : int)
+    var width := side
+    var depth := 1
+    var first := 1
+    var src := 1
+    if n > 1 then
+        const prev := stages (n - 1)
+        width := prev.width
+        depth := prev.channels
+        first := prev.bias + depth
+        src := prev.dst
+    end if
+    var s : Convolution
+    s.src := src
+    s.dst := src + width * width * depth
+    s.pitch := width * depth
+    s.stride := stride * depth
+    s.rowStep := s.pitch * stride
+    s.rows := size
+    s.span := size * depth
+    s.channels := channels
+    s.width := (width - size) div stride + 1
+    s.filters := first
+    s.bias := first + size * size * depth * channels
+    stages (n) := s
+end stage
+
+stage (1, 4, 2, 16)
+stage (2, 3, 2, 32)
+stage (3, 3, 1, 48)
+stage (4, 4, 1, 128)
+stage (5, 1, 1, 10)
+assert stages (5).bias + 9 = cnnSize and stages (5).dst = logits
+
+procedure loadClassifier (path : string)
+    var f, magic, status : int
+    open : f, path, read
+    if f <= 0 then
+        fail ("Cannot open " + path)
+    end if
+    read : f : status, magic, kernels
+    close : f
+    if status not= 0 or magic not= cnnSignature then
+        fail ("Invalid or incomplete classifier: " + path)
+    end if
+end loadClassifier
+
+procedure convolve (n : int)
+    const s := stages (n)
+    const channels := s.channels
+    const span := s.span
+    const pitch := s.pitch
+    var first := s.dst
+    for y : 0 .. s.width - 1
+        var origin := s.src + y * s.rowStep
+        for x : 0 .. s.width - 1
+            const last := first + channels - 1
+            const offset := s.bias - first
+            for j : first .. last
+                activation (j) := kernels (offset + j)
+            end for
+            var w := s.filters - first
+            var base := origin
+            for row : 1 .. s.rows
+                for i : base .. base + span - 1
+                    const a := activation (i)
+                    if a not= 0 then
+                        for j : first .. last
+                            activation (j) += a * kernels (w + j)
+                        end for
+                    end if
+                    w += channels
+                end for
+                base += pitch
+            end for
+            if n < 5 then
+                for j : first .. last
+                    if activation (j) < 0 then
+                        activation (j) := 0
+                    end if
+                end for
+            end if
+            origin += s.stride
+            first += channels
+        end for
+    end for
+end convolve
+
+function classify (image : Digit) : int
+    for i : 1 .. pixels
+        activation (i) := image (i) / 255
+    end for
+    for n : 1 .. 5
+        convolve (n)
+    end for
+    var best := 0
+    for d : 1 .. 9
+        if activation (logits + d) > activation (logits + best) then
+            best := d
+        end if
+    end for
+    result best
+end classify

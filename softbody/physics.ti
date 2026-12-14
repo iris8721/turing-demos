@@ -1,0 +1,499 @@
+const arenaWidth := 1000
+const arenaHeight := 740
+const floorY := 59
+const cols := 16
+const rows := 10
+const stride := cols + 1
+const sheet := stride * (rows + 1)
+const balls := 3
+const capacity := sheet + 32 + 24 + 48
+var px, py, oldX, oldY : array 1 .. capacity of real
+var owner, nextPt, prevPt, degree : array 1 .. capacity of int
+var fixed : array 1 .. capacity of boolean
+var first, last : array 1 .. balls of int
+var volume, radius : array 1 .. balls of real
+var sealed : array 1 .. balls of boolean
+var thickness : array 0 .. balls of real
+var count, links, held, grip : int
+var offsetX, offsetY, gravity : real
+const stepMs := 8
+const maxSteps := 6
+var pendingMs : int
+
+const maxLinks := sheet * 3 + capacity - sheet
+var startPt, endPt : array 1 .. maxLinks of int
+var length0, stiffness : array 1 .. maxLinks of real
+var intact : array 1 .. maxLinks of boolean
+var across, down, bias : array 1 .. sheet of int
+var rim : array sheet + 1 .. capacity of int
+var restX, restY : array sheet + 1 .. capacity of real
+
+procedure particle (x, y : real, b : int)
+    count += 1
+    px (count) := x
+    py (count) := y
+    oldX (count) := x
+    oldY (count) := y
+    owner (count) := b
+    degree (count) := 0
+    fixed (count) := false
+end particle
+
+procedure spring (a, b : int, stretch, strength : real)
+    links += 1
+    startPt (links) := a
+    endPt (links) := b
+    degree (a) += 1
+    degree (b) += 1
+    const dx := px (a) - px (b)
+    const dy := py (a) - py (b)
+    length0 (links) := sqrt (dx * dx + dy * dy) * stretch
+    stiffness (links) := strength
+    intact (links) := true
+end spring
+
+procedure inflate (b, x, y, r, n, angle : int)
+    first (b) := count + 1
+    last (b) := count + n
+    sealed (b) := true
+    thickness (b) := 1.5
+    radius (b) := r
+    volume (b) := n * r * r * sind (360 / n)
+    for k : 0 .. n - 1
+        const theta := angle + 360 * k / n
+        restX (count + 1) := r * cosd (theta)
+        restY (count + 1) := r * sind (theta)
+        particle (x + restX (count + 1), y + restY (count + 1), b)
+        nextPt (count) := first (b) + (k + 1) mod n
+        prevPt (count) := first (b) + (k + n - 1) mod n
+    end for
+    for i : first (b) .. last (b)
+        spring (i, nextPt (i), 0.93, 0.86)
+        rim (i) := links
+    end for
+end inflate
+
+procedure resetScene
+    count := 0
+    links := 0
+    held := 0
+    grip := 0
+    pendingMs := 0
+    gravity := -0.0975
+    thickness (0) := 4
+    for row : 0 .. rows
+        for col : 0 .. cols
+            const sag := sind (180 * col / cols)
+            particle (81 + 27 * col + 0.75 * row + 3 * sind (row * 23) * sag,
+                643 - col * 2 - 24.5 * row - (27 - row * 1.2) * sag, 0)
+        end for
+    end for
+    fixed (1) := true
+    fixed (stride) := true
+    for i : 1 .. sheet
+        if i mod stride not= 0 then
+            spring (i, i + 1, 1, 0.95)
+            across (i) := links
+        end if
+        if i + stride <= sheet then
+            spring (i, i + stride, 1, 0.94)
+            down (i) := links
+            if i mod stride not= 0 then
+                spring (i, i + stride + 1, 1, 0.47)
+                bias (i) := links
+            end if
+        end if
+    end for
+    inflate (1, 175, 164, 94, 32, 17)
+    inflate (2, 416, 155, 74, 24, -15)
+    inflate (3, 688, 210, 136, 48, 9)
+end resetScene
+
+procedure centre (b : int, var x, y : real)
+    x := 0
+    y := 0
+    for i : first (b) .. last (b)
+        x += px (i)
+        y += py (i)
+    end for
+    x /= last (b) - first (b) + 1
+    y /= last (b) - first (b) + 1
+end centre
+
+procedure grab (x, y : int)
+    var best := 27.0 * 27
+    for i : 1 .. count
+        const dx := px (i) - x
+        const dy := py (i) - y
+        const d := dx * dx + dy * dy
+        if not fixed (i) and degree (i) > 0 and d < best then
+            best := d
+            held := i
+            offsetX := dx
+            offsetY := dy
+        end if
+    end for
+    for decreasing b : balls .. 1
+        if sealed (b) then
+            var inside := false
+            for i : first (b) .. last (b)
+                const j := nextPt (i)
+                if (py (i) > y) not= (py (j) > y) then
+                    if x < px (i) + (px (j) - px (i)) * (y - py (i)) / (py (j) - py (i)) then
+                        inside := not inside
+                    end if
+                end if
+            end for
+            if inside then
+                if held = 0 or owner (held) not= b or best > 18 * 18 then
+                    grip := b
+                    held := 0
+                    centre (b, offsetX, offsetY)
+                    offsetX -= x
+                    offsetY -= y
+                end if
+                return
+            end if
+        end if
+    end for
+end grab
+
+procedure cut (x, y, u, v : int)
+    const sx := u - x
+    const sy := v - y
+    const span := max (1, sx * sx + sy * sy)
+    for i : 1 .. stride by cols
+        const t := min (1.0, max (0.0, ((px (i) - x) * sx + (py (i) - y) * sy) / span))
+        const dx := x + sx * t - px (i)
+        const dy := y + sy * t - py (i)
+        if fixed (i) and dx * dx + dy * dy <= 16 * 16 then
+            fixed (i) := false
+        end if
+    end for
+    for k : 1 .. links
+        if intact (k) then
+            const a := startPt (k)
+            const b := endPt (k)
+            const dx := px (b) - px (a)
+            const dy := py (b) - py (a)
+            const ax := x - px (a)
+            const ay := y - py (a)
+            const t := min (1.0, max (0.0, ((ax + sx) * dx + (ay + sy) * dy) / max (0.01, dx * dx + dy * dy)))
+            const ex := ax + sx - t * dx
+            const ey := ay + sy - t * dy
+            const det := sx * dy - sy * dx
+            var hit := ex * ex + ey * ey <= 16
+            if abs (det) > 0.001 then
+                const p := (ay * dx - ax * dy) / det
+                const q := (ay * sx - ax * sy) / det
+                hit := hit or (p >= 0 and p <= 1 and q >= 0 and q <= 1)
+            end if
+            if hit then
+                intact (k) := false
+                degree (a) -= 1
+                degree (b) -= 1
+                if owner (a) > 0 then
+                    sealed (owner (a)) := false
+                    thickness (owner (a)) := 5.5
+                end if
+            end if
+        end if
+    end for
+end cut
+
+procedure tension
+    for k : 1 .. links
+        if intact (k) and (startPt (k) <= sheet or not sealed (owner (startPt (k)))) then
+            const a := startPt (k)
+            const b := endPt (k)
+            const dx := px (b) - px (a)
+            const dy := py (b) - py (a)
+            const distance := sqrt (dx * dx + dy * dy)
+            if distance > 0.001 then
+                const f := stiffness (k) * (1 - length0 (k) / distance)
+                var share := 0.5
+                if fixed (a) then
+                    share := 0
+                elsif fixed (b) then
+                    share := 1
+                elsif a = held then
+                    share := 0.05
+                elsif b = held then
+                    share := 0.95
+                end if
+                if not fixed (a) then
+                    px (a) += dx * f * share
+                    py (a) += dy * f * share
+                end if
+                if not fixed (b) then
+                    px (b) -= dx * f * (1 - share)
+                    py (b) -= dy * f * (1 - share)
+                end if
+            end if
+        end if
+    end for
+end tension
+
+var nx, ny : array sheet + 1 .. capacity of real
+procedure pressure (b : int)
+    % Apply rim tension simultaneously so a resting ball doesn't roll.
+    for i : first (b) .. last (b)
+        const j := nextPt (i)
+        const dx := px (j) - px (i)
+        const dy := py (j) - py (i)
+        const f := 0.42 * (1 - length0 (rim (i)) / sqrt (dx * dx + dy * dy + 0.001))
+        nx (i) := dx * f
+        ny (i) := dy * f
+    end for
+    for i : first (b) .. last (b)
+        px (i) += nx (i) - nx (prevPt (i))
+        py (i) += ny (i) - ny (prevPt (i))
+    end for
+    % Fit the rest shape to the current rotation so bending doesn't resist spin.
+    var dot, cross := 0.0
+    var cx, cy : real
+    centre (b, cx, cy)
+    var inner := radius (b) * radius (b)
+    for i : first (b) .. last (b)
+        const x := px (i) - cx
+        const y := py (i) - cy
+        dot += x * restX (i) + y * restY (i)
+        cross += y * restX (i) - x * restY (i)
+        inner := min (inner, x * x + y * y)
+    end for
+    const scale := sqrt (dot * dot + cross * cross + 0.001)
+    const cs := dot / scale
+    const sn := cross / scale
+    const bend := 0.019 + 0.25 * max (0.0, 0.78 - sqrt (inner) / radius (b))
+    for i : first (b) .. last (b)
+        px (i) += bend * (cx + cs * restX (i) - sn * restY (i) - px (i))
+        py (i) += bend * (cy + sn * restX (i) + cs * restY (i) - py (i))
+    end for
+    % Both area and volume use twice the signed area.
+    var area, norm := 0.0
+    for i : first (b) .. last (b)
+        const j := nextPt (i)
+        const k := prevPt (i)
+        area += px (i) * py (j) - py (i) * px (j)
+        nx (i) := py (j) - py (k)
+        ny (i) := px (k) - px (j)
+        norm += nx (i) * nx (i) + ny (i) * ny (i)
+    end for
+    const p := max (-0.10, min (0.10, 0.86 * (volume (b) - area) / max (norm, 1.0)))
+    for i : first (b) .. last (b)
+        px (i) += p * nx (i)
+        py (i) += p * ny (i)
+    end for
+end pressure
+
+const freeSpeed := 6.5
+const handleSpeed := 9.0
+const reach := ceil (freeSpeed + handleSpeed)
+const pitch := 24
+const cells := arenaWidth div pitch + 1
+var head : array 0 .. cells * (arenaHeight div pitch + 1) - 1 of int
+var chain : array 1 .. capacity of int
+var contactPoint, contactEdge : array 1 .. capacity * maxLinks of int
+var pairs : int
+var penetration : real
+
+% Project against the material point on the edge, sharing the correction
+% according to the same weights used to interpolate its position.
+procedure separate (i, a, b : int)
+    const dx := px (b) - px (a)
+    const dy := py (b) - py (a)
+    const invLength2 := 1 / max (0.001, dx * dx + dy * dy)
+    const t := min (1.0, max (0.0, ((px (i) - px (a)) * dx + (py (i) - py (a)) * dy) * invLength2))
+    const s := 1 - t
+    var u := px (i) - px (a) - t * dx
+    var v := py (i) - py (a) - t * dy
+    const d2 := u * u + v * v
+    const gap := thickness (owner (i)) + thickness (owner (a))
+    const ox := oldX (i) - s * oldX (a) - t * oldX (b)
+    const oy := oldY (i) - s * oldY (a) - t * oldY (b)
+    const dot := u * ox + v * oy
+    var depth : real
+    if d2 < 0.0001 then
+        const d := sqrt (ox * ox + oy * oy)
+        if d > 0.001 then
+            u := ox / d
+            v := oy / d
+        else
+            const invLength := sqrt (invLength2)
+            u := dy * invLength
+            v := -dx * invLength
+        end if
+        depth := gap
+    elsif dot < 0 or d2 < gap * gap then
+        % After a crossing the shortest way out is on the wrong side.
+        var d := sqrt (d2)
+        if dot < 0 then
+            d := -d
+        end if
+        u /= d
+        v /= d
+        depth := gap - d
+    else
+        return
+    end if
+    penetration := max (penetration, depth)
+    var weight := 0.0
+    if not fixed (i) then
+        weight := 1.0
+    end if
+    if not fixed (a) then
+        weight += s * s
+    end if
+    if not fixed (b) then
+        weight += t * t
+    end if
+    const push := min (6.0, depth / max (0.01, weight))
+    u *= push
+    v *= push
+    if not fixed (i) then
+        px (i) += u
+        py (i) += v
+    end if
+    if not fixed (a) then
+        px (a) -= u * s
+        py (a) -= v * s
+    end if
+    if not fixed (b) then
+        px (b) -= u * t
+        py (b) -= v * t
+    end if
+end separate
+
+procedure findContacts
+    pairs := 0
+    for k : 0 .. upper (head)
+        head (k) := 0
+    end for
+    for i : 1 .. count
+        if degree (i) > 0 then
+            const k := floor (py (i) / pitch) * cells + floor (px (i) / pitch)
+            chain (i) := head (k)
+            head (k) := i
+        end if
+    end for
+    for k : 1 .. links
+        if intact (k) then
+            const a := startPt (k)
+            const b := endPt (k)
+            const dx := px (b) - px (a)
+            const dy := py (b) - py (a)
+            const invLength2 := 1 / max (0.001, dx * dx + dy * dy)
+            const left := min (px (a), px (b)) - reach
+            const right := max (px (a), px (b)) + reach
+            const bottom := min (py (a), py (b)) - reach
+            const top := max (py (a), py (b)) + reach
+            const start := max (0, floor (left / pitch))
+            const finish := min (cells - 1, floor (right / pitch))
+            for row : max (0, floor (bottom / pitch)) .. min (arenaHeight div pitch, floor (top / pitch))
+                for cell : row * cells + start .. row * cells + finish
+                    var i := head (cell)
+                    loop
+                        exit when i = 0
+                        if i not= a and i not= b and px (i) >= left and px (i) <= right and
+                                py (i) >= bottom and py (i) <= top then
+                            const x := px (i) - px (a)
+                            const y := py (i) - py (a)
+                            const t := min (1.0, max (0.0, (x * dx + y * dy) * invLength2))
+                            const u := x - t * dx
+                            const v := y - t * dy
+                            if u * u + v * v < reach * reach then
+                                pairs += 1
+                                contactPoint (pairs) := i
+                                contactEdge (pairs) := k
+                            end if
+                        end if
+                        i := chain (i)
+                    end loop
+                end for
+            end for
+        end if
+    end for
+end findContacts
+
+procedure confine
+    for i : 1 .. count
+        py (i) := max (floorY, min (arenaHeight - 7, py (i)))
+        px (i) := max (6, min (arenaWidth - 7, px (i)))
+    end for
+end confine
+
+procedure simulate (x, y : int)
+    var pullX, pullY := 0.0
+    if grip > 0 then
+        var cx, cy : real
+        centre (grip, cx, cy)
+        var vx, vy := 0.0
+        for i : first (grip) .. last (grip)
+            vx += px (i) - oldX (i)
+            vy += py (i) - oldY (i)
+        end for
+        const n := last (grip) - first (grip) + 1
+        const dx := 0.05 * (x + offsetX - cx) - 0.38 * vx / n
+        const dy := 0.05 * (y + offsetY - cy) - 0.38 * vy / n
+        const gain := min (1.0, 1.25 / sqrt (dx * dx + dy * dy + 0.001))
+        pullX := dx * gain
+        pullY := dy * gain
+    end if
+    for i : 1 .. count
+        if degree (i) > 0 and not fixed (i) then
+            var vx := (px (i) - oldX (i)) * 0.994
+            var vy := (py (i) - oldY (i)) * 0.994 + gravity
+            var speed := freeSpeed
+            if i = held then
+                vx := x + offsetX - px (i)
+                vy := y + offsetY - py (i)
+                speed := handleSpeed
+            elsif grip > 0 and owner (i) = grip then
+                vx += pullX
+                vy += pullY
+            end if
+            oldX (i) := px (i)
+            oldY (i) := py (i)
+            const f := min (1.0, speed / sqrt (vx * vx + vy * vy + 0.001))
+            px (i) += vx * f
+            py (i) += vy * f
+        end if
+    end for
+    confine
+    findContacts
+    for pass : 1 .. 7
+        if pass <= 3 then
+            tension
+            for b : 1 .. balls
+                if sealed (b) then
+                    pressure (b)
+                end if
+            end for
+        end if
+        penetration := 0
+        for j : 1 .. pairs
+            const k := contactEdge (j)
+            separate (contactPoint (j), startPt (k), endPt (k))
+        end for
+        confine
+        exit when pass >= 3 and penetration < 1
+    end for
+    for i : 1 .. count
+        if py (i) = floorY or py (i) = arenaHeight - 7 then
+            oldX (i) += 0.21 * (px (i) - oldX (i))
+            oldY (i) := py (i) + (py (i) - oldY (i)) * 0.48
+        end if
+        if px (i) = 6 or px (i) = arenaWidth - 7 then
+            oldX (i) := px (i) + (px (i) - oldX (i)) * 0.48
+        end if
+    end for
+end simulate
+
+procedure advance (elapsed, x, y : int)
+    pendingMs += min (max (0, elapsed), stepMs * maxSteps)
+    loop
+        exit when pendingMs < stepMs
+        simulate (x, y)
+        pendingMs -= stepMs
+    end loop
+end advance

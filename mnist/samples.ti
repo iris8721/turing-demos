@@ -1,0 +1,92 @@
+const capacity := max (imageLimit, demoSize)
+var guesses : array 1 .. capacity of int
+var coordX, coordY : array 1 .. capacity of real4
+var demo := 0
+var imageStart : int
+const custom := File.Exists (csvName)
+const tunedCNN := savedModel (tunedClassifier)
+const useLegacy := custom and not File.Exists (tunedCNN) and File.Exists (oldModel)
+
+function guess (image : Digit) : int
+    if useLegacy then
+        result legacyPrediction (image)
+    end if
+    result classify (image)
+end guess
+
+procedure indexCSV
+    var f : int
+    var model := savedModel (checkpoint)
+    if not File.Exists (model) then
+        model := bundle
+    end if
+    open : f, model, read
+    if f <= 0 then
+        fail ("Missing " + model + ". Run train.t or restore " + bundle)
+    end if
+    loadWeights (f)
+    close : f
+    if useLegacy then
+        loadLegacy
+    elsif File.Exists (tunedCNN) then
+        loadClassifier (tunedCNN)
+    else
+        loadClassifier (classifier)
+    end if
+    put "Reading ", csvName
+    View.Update
+    loadCSV (csvName, 0)
+    for i : 1 .. imageCount
+        encode (images (i))
+        coordX (i) := value (head)
+        coordY (i) := value (head + 1)
+        guesses (i) := guess (images (i))
+        if i mod 64 = 0 then
+            cls
+            put "Encoding ", i, " / ", imageCount
+            View.Update
+        end if
+    end for
+end indexCSV
+
+procedure loadDemo
+    var status : int
+    open : demo, bundle, read, seek
+    if demo <= 0 then
+        fail ("Place " + bundle + " next to main.t.")
+    end if
+    loadWeights (demo)
+    loadClassifier (classifier)
+    imageCount := demoSize
+    read : demo : status, labels : demoSize * 4, guesses : demoSize * 4, coordX : demoSize * 4, coordY : demoSize * 4
+    if status not= 0 then
+        fail ("Incomplete sample index in " + bundle)
+    end if
+    tell : demo, imageStart
+end loadDemo
+
+procedure getSample (i : int, var image : Digit)
+    if demo = 0 then
+        image := images (i)
+    else
+        var status : int
+        seek : demo, imageStart + (i - 1) * pixels
+        read : demo : status, image
+        if status not= 0 then
+            fail ("Incomplete sample data in " + bundle)
+        end if
+    end if
+end getSample
+
+procedure loadSamples
+    if custom then
+        indexCSV
+    else
+        loadDemo
+    end if
+    for i : 1 .. imageCount
+        if guesses (i) < 0 or guesses (i) > 9 or labels (i) < 0 or labels (i) > 9 then
+            fail ("Invalid class at sample " + intstr (i))
+        end if
+    end for
+end loadSamples

@@ -1,0 +1,203 @@
+type Weights : array 1 .. parameters of real4
+var moment, variance : array 1 .. parameters of real
+const modelBytes := 4 + 4 * parameters
+const stateVersion := 16#314E5254
+const headerBytes := 12 + sizeof (state)
+const payloadBytes := headerBytes + 20 * parameters
+var activeSlot := 1
+var generation := 0
+
+function sameDigest (left, right : Digest) : boolean
+    result left.a = right.a and left.b = right.b
+end sameDigest
+
+function checksum (f, size : int, var hash : Digest) : boolean
+    var data : array 1 .. 32768 of nat1
+    var status : int
+    hash.a := 1
+    hash.b := 1
+    seek : f, 0
+    var remaining := size
+    loop
+        exit when remaining = 0
+        const count := min (remaining, upper (data))
+        read : f : status, data : count
+        if status not= 0 then
+            result false
+        end if
+        updateDigest (hash, data, count)
+        remaining -= count
+    end loop
+    result true
+end checksum
+
+function slotPath (slot : int) : string
+    result checkpoint + ".state" + intstr (slot)
+end slotPath
+
+function inspectState (path : string, var info : Progress) : int
+    var f, size, status, version, kind, serial : int
+    open : f, path, read, seek
+    if f <= 0 then
+        result 0
+    end if
+    seek : f, *
+    tell : f, size
+    var actual, expected : Digest
+    if size not= payloadBytes + sizeof (expected) or not checksum (f, payloadBytes, actual) then
+        close : f
+        result 0
+    end if
+    read : f : status, expected
+    if status not= 0 or not sameDigest (actual, expected) then
+        close : f
+        result 0
+    end if
+    seek : f, 0
+    read : f : status, version, kind, serial, info
+    close : f
+    if status not= 0 or version not= stateVersion or kind not= signature or serial <= 0 then
+        result 0
+    end if
+    result serial
+end inspectState
+
+procedure selectState
+    generation := 0
+    for slot : 0 .. 1
+        const path := slotPath (slot)
+        if File.Exists (path) then
+            var info : Progress
+            const serial := inspectState (path, info)
+            if serial = 0 then
+                put "Ignoring invalid ", path
+            elsif serial > generation then
+                generation := serial
+                activeSlot := slot
+                state := info
+            end if
+        end if
+    end for
+end selectState
+
+function matchesDataset : boolean
+    result state.rows = imageCount and sameDigest (state.source, dataset)
+end matchesDataset
+
+procedure restore (var model : Weights)
+    var f, status : int
+    open : f, slotPath (activeSlot), read, seek
+    if f <= 0 then
+        fail ("Cannot reopen training state.")
+    end if
+    seek : f, headerBytes
+    read : f : status, model, moment, variance
+    close : f
+    if status not= 0 then
+        fail ("Cannot restore training state.")
+    end if
+end restore
+
+% A torn save can only invalidate the inactive generation.
+procedure saveState (model : Weights)
+    const path := slotPath (1 - activeSlot)
+    var f, status : int
+    open : f, path, read, write, seek
+    if f <= 0 then
+        fail ("Cannot create " + path)
+    end if
+    var hash : Digest
+    const serial := generation + 1
+    write : f : status, stateVersion, signature, serial, state, model, moment, variance
+    if status not= 0 or not checksum (f, payloadBytes, hash) then
+        close : f
+        fail ("Cannot write " + path)
+    end if
+    write : f : status, hash
+    close : f
+    var info : Progress
+    if status not= 0 or inspectState (path, info) not= serial then
+        fail ("Cannot verify " + path)
+    end if
+    activeSlot := 1 - activeSlot
+    generation += 1
+end saveState
+
+procedure readModel (path : string, var model : Weights, var hash : Digest)
+    var f, size, magic, status : int
+    open : f, path, read, seek
+    if f <= 0 then
+        fail ("Cannot open " + path)
+    end if
+    seek : f, *
+    tell : f, size
+    if size not= modelBytes or not checksum (f, modelBytes, hash) then
+        close : f
+        fail ("Cannot verify " + path)
+    end if
+    seek : f, 0
+    read : f : status, magic, model
+    close : f
+    if status not= 0 or magic not= signature then
+        fail ("Invalid model: " + path)
+    end if
+    for i : 1 .. parameters
+        if not (model (i) >= -1.0e30 and model (i) <= 1.0e30) then
+            fail ("Invalid weights: " + path)
+        end if
+    end for
+end readModel
+
+procedure publish (model : Weights, score : real)
+    if not (score >= 0 and score < noScore) then
+        fail ("Invalid validation loss; previous weights retained.")
+    end if
+    if score >= state.savedLoss then
+        return
+    end if
+    const candidate := checkpoint + ".tmp"
+    const backup := checkpoint + ".bak"
+    var f, status : int
+    open : f, candidate, write
+    if f <= 0 then
+        fail ("Cannot create " + candidate)
+    end if
+    write : f : status, signature, model
+    close : f
+    if status not= 0 then
+        fail ("Cannot write " + candidate)
+    end if
+    var verified : Weights
+    var hash : Digest
+    readModel (candidate, verified, hash)
+    for i : 1 .. parameters
+        if verified (i) not= model (i) then
+            fail ("Cannot verify " + candidate)
+        end if
+    end for
+    if File.Exists (checkpoint) then
+        if File.Exists (backup) then
+            File.Delete (backup)
+            if Error.Last not= 0 then
+                fail ("Cannot remove " + backup)
+            end if
+        end if
+        File.Rename (checkpoint, backup)
+        if Error.Last not= 0 then
+            fail ("Cannot back up " + checkpoint)
+        end if
+    end if
+    File.Rename (candidate, checkpoint)
+    if Error.Last not= 0 then
+        if not File.Exists (checkpoint) and File.Exists (backup) then
+            File.Rename (backup, checkpoint)
+            if Error.Last not= 0 then
+                fail ("Previous weights preserved in " + backup)
+            end if
+        end if
+        fail ("Cannot publish " + checkpoint)
+    end if
+    state.saved := hash
+    state.savedLoss := score
+    put "Saved ", checkpoint
+end publish

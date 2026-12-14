@@ -1,0 +1,61 @@
+var caret := length (text)
+var selected := true
+var saved := ""
+var nextFile := 1
+
+procedure edit (key : int)
+    if key = 1 then
+        selected := true
+        return
+    end if
+    if key = 203 or key = 205 or key = 199 or key = 207 then
+        if key = 199 or (selected and key = 203) then
+            caret := 0
+        elsif key = 207 or (selected and key = 205) then
+            caret := length (text)
+        elsif key = 203 then
+            caret := max (0, caret - 1)
+        else
+            caret := min (length (text), caret + 1)
+        end if
+        selected := false
+        return
+    end if
+    if key not= 8 and key not= 211 and (key < 32 or key > 126) then
+        return
+    end if
+    if selected then
+        text := ""
+        caret := 0
+        selected := false
+    end if
+    if key = 8 then
+        if caret > 0 then
+            text := text (1 .. caret - 1) + text (caret + 1 .. *)
+            caret -= 1
+        end if
+    elsif key = 211 then
+        if caret < length (text) then
+            text := text (1 .. caret) + text (caret + 2 .. *)
+        end if
+    elsif length (text) < capacity then
+        text := text (1 .. caret) + chr (key) + text (caret + 1 .. *)
+        caret += 1
+    end if
+end edit
+
+procedure savePage
+    if total = 0 then
+        return
+    end if
+    trace (total)
+    loop
+        saved := "ink-" + intstr (nextFile) + ".png"
+        nextFile += 1
+        exit when not File.Exists (saved)
+    end loop
+    Pic.ScreenSave (0, 210, maxx, 649, saved)
+    if Error.Last not= 0 then
+        saved := "Save failed"
+    end if
+end savePage

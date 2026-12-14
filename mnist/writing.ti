@@ -1,0 +1,247 @@
+module Handwriting
+    export show
+    include "pen.ti"
+
+    const desk := RGB.AddColour (0.105, 0.115, 0.128)
+    const lineColour := RGB.AddColour (0.35, 0.366, 0.39)
+    const quiet := RGB.AddColour (0.69, 0.69, 0.67)
+    const accent := RGB.AddColour (0.96, 0.70, 0.37)
+    const selectColour := RGB.AddColour (0.26, 0.32, 0.42)
+    const swatchY := 695
+    const railY := 48
+    const span := 256
+    const names : array 1 .. 3 of string := init ("Slant", "Thickness", "Style")
+    var labelFont, mono, inputFont, cell : int
+    include "editor.ti"
+
+    procedure disc (x, y, size, fg, bg : int)
+        var r, g, b, a, d, e : real
+        RGB.GetColour (fg, r, g, b)
+        RGB.GetColour (bg, a, d, e)
+        for v : -size .. size
+            for u : -size .. size
+                const amount := min (1.0, size + 0.5 - sqrt (u * u + v * v))
+                if amount > 0 then
+                    Draw.Dot (x + u, y + v, RGB.AddColour (a + amount * (r - a),
+                        d + amount * (g - d), e + amount * (b - e)))
+                end if
+            end for
+        end for
+    end disc
+
+    procedure controls (standalone : boolean)
+        Draw.FillBox (0, 650, maxx, maxy, paper)
+        const blackInk := ink (2, levels)
+        if not standalone then
+            Draw.Line (45, swatchY, 61, swatchY, blackInk)
+            Draw.Line (45, swatchY, 51, swatchY + 6, blackInk)
+            Draw.Line (45, swatchY, 51, swatchY - 6, blackInk)
+            Font.Draw ("Digits", 74, swatchY - 6, labelFont, blackInk)
+        end if
+        Font.Draw ("Print", 641, swatchY - 6, labelFont, blackInk)
+        Font.Draw ("Cursive", 710, swatchY - 6, labelFont, blackInk)
+        if cursive then
+            Draw.FillBox (710, swatchY - 14, 710 + Font.Width ("Cursive", labelFont), swatchY - 13, ink (pen, levels))
+        else
+            Draw.FillBox (641, swatchY - 14, 641 + Font.Width ("Print", labelFont), swatchY - 13, ink (pen, levels))
+        end if
+        for i : 1 .. colours
+            const x := 842 + 52 * (i - 1)
+            if pen = i then
+                disc (x, swatchY, 17, ink (i, levels), paper)
+                disc (x, swatchY, 15, paper, ink (i, levels))
+            end if
+            disc (x, swatchY, 11, ink (i, levels), paper)
+        end for
+        Draw.FillBox (0, 0, maxx, 209, desk)
+        const x := 46 + Font.Width (text, inputFont)
+        if selected and length (text) > 0 then
+            Draw.FillBox (44, 145, x + 2, 177, selectColour)
+        else
+            const cursor := 46 + caret * cell
+            Draw.Line (cursor, 149, cursor, 174, accent)
+        end if
+        Font.Draw (text, 46, 154, inputFont, paper)
+        Draw.Line (46, 135, 614, 135, lineColour)
+        Font.Draw ("Write again", 655, 155, labelFont, paper)
+        Draw.Line (762, 155, 768, 161, quiet)
+        Draw.Line (762, 167, 768, 161, quiet)
+        Draw.Line (749, 161, 768, 161, quiet)
+        if saved = "" then
+            Font.Draw ("Save PNG", 876, 155, labelFont, accent)
+        else
+            Font.Draw (saved, 954 - Font.Width (saved, mono), 156, mono, accent)
+        end if
+        for i : 1 .. 3
+            const start := 46 + 326 * (i - 1)
+            var fraction : real
+            var description : string
+            case i of
+                label 1 :
+                    fraction := (angle + 25) / 50
+                    description := intstr (angle) + " deg"
+                label 2 :
+                    fraction := (thickness - 1) / 7
+                    description := frealstr (thickness, 0, 1)
+                label 3 :
+                    fraction := (style + 1) / 2
+                    if style < -0.33 then
+                        description := "Narrow"
+                    elsif style > 0.33 then
+                        description := "Loose"
+                    else
+                        description := "Regular"
+                    end if
+            end case
+            const thumb := start + round (span * fraction)
+            Font.Draw (names (i), start, 81, labelFont, paper)
+            Font.Draw (description, start + span - Font.Width (description, mono), 82, mono, quiet)
+            Draw.FillBox (start, railY, start + span, railY + 1, lineColour)
+            Draw.FillBox (start, railY, thumb, railY + 1, accent)
+            disc (thumb, railY, 7, paper, desk)
+        end for
+    end controls
+
+    procedure slide (i, x : int)
+        const fraction := min (1.0, max (0.0, (x - 46 - (i - 1) * 326) / span))
+        case i of
+            label 1 : angle := round (fraction * 50) - 25
+            label 2 : thickness := 1 + round (fraction * 70) / 10
+            label 3 : style := fraction * 2 - 1
+        end case
+    end slide
+
+    procedure show (standalone, mouseDown : boolean)
+        loadPen
+        labelFont := Font.New ("Arial:12")
+        mono := Font.New ("Consolas:11")
+        inputFont := Font.New ("Consolas:14")
+        cell := Font.Width ("M", inputFont)
+        var drag := 0
+        var held := mouseDown
+        var lastX := -1
+        var redraw, rewrite := true
+        var animate := false
+        var nextStroke := 0
+        loop
+            const tick := Time.Elapsed
+            if rewrite then
+                Draw.FillBox (0, 210, maxx, 649, paper)
+                compose
+                if animate then
+                    nextStroke := tick
+                else
+                    trace (total)
+                end if
+                saved := ""
+                redraw := true
+                rewrite := false
+            end if
+            if redraw then
+                controls (standalone)
+            end if
+            if animate and tick >= nextStroke then
+                var target := drawn
+                loop
+                    exit when target = total or nextStroke > tick
+                    target += 1
+                    if target < total then
+                        if lift (target + 1) then
+                            nextStroke += 63
+                        else
+                            const dx := px (target + 1) - px (target)
+                            const dy := py (target + 1) - py (target)
+                            nextStroke += 2 + round (sqrt (dx * dx + dy * dy))
+                        end if
+                    end if
+                end loop
+                trace (target)
+                animate := drawn < total
+                redraw := true
+            end if
+            if redraw then
+                View.Update
+                redraw := false
+            end if
+            var x, y, buttons : int
+            var again := false
+            Mouse.Where (x, y, buttons)
+            if buttons = 1 and not held then
+                exit when not standalone and y >= 666 and x >= 26 and x <= 148
+                if abs (y - swatchY) <= 23 then
+                    if x >= 625 and x <= 782 then
+                        cursive := x >= 693
+                        animate := false
+                        rewrite := true
+                    end if
+                    for i : 1 .. colours
+                        if abs (x - 842 - 52 * (i - 1)) <= 23 then
+                            pen := i
+                            rewrite := true
+                        end if
+                    end for
+                elsif y >= 210 and y < 650 then
+                    animate := true
+                    rewrite := true
+                elsif y >= 124 and y <= 188 then
+                    if x >= 636 and x <= 786 then
+                        again := true
+                    elsif x >= 813 then
+                        savePage
+                        redraw := true
+                    elsif x >= 32 then
+                        selected := false
+                        caret := min (length (text), max (0, round ((x - 46) / cell)))
+                        redraw := true
+                    end if
+                elsif abs (y - railY) <= 24 then
+                    for i : 1 .. 3
+                        if abs (x - 46 - (i - 1) * 326 - span div 2) <= span div 2 + 16 then
+                            drag := i
+                        end if
+                    end for
+                end if
+            end if
+            if buttons = 0 then
+                drag := 0
+            elsif drag > 0 and (not held or x not= lastX) then
+                slide (drag, x)
+                animate := false
+                rewrite := true
+            end if
+            held := buttons = 1
+            lastX := x
+            if hasch then
+                const key := ord (getchar)
+                exit when key = 27 or key = 9
+                if key = 10 or key = 13 then
+                    again := true
+                elsif key = 19 then
+                    savePage
+                    redraw := true
+                else
+                    const previous := text
+                    edit (key)
+                    if text not= previous then
+                        animate := false
+                        rewrite := true
+                    end if
+                    redraw := true
+                end if
+            end if
+            if again then
+                edition := (edition + 3917) mod 65536
+                animate := true
+                rewrite := true
+            elsif not rewrite and not redraw then
+                const waitTime := 16 - (Time.Elapsed - tick)
+                if waitTime > 0 then
+                    delay (waitTime)
+                end if
+            end if
+        end loop
+        Font.Free (labelFont)
+        Font.Free (inputFont)
+        Font.Free (mono)
+    end show
+end Handwriting

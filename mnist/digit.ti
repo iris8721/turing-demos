@@ -1,0 +1,18 @@
+const side := 28
+const pixels := side * side
+const demoSize := 1000
+type Digit : array 1 .. pixels of nat1
+
+procedure fail (message : string)
+    cls
+    put message
+    View.Update
+    quit : 1
+end fail
+
+function savedModel (path : string) : string
+    if not File.Exists (path) and File.Exists (path + ".bak") then
+        result path + ".bak"
+    end if
+    result path
+end savedModel

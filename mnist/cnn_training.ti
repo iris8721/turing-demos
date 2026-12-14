@@ -1,0 +1,101 @@
+const parameters := cnnSize
+const signature := cnnSignature
+include "training.ti"
+include "augment.ti"
+
+var gradient : array 1 .. parameters of real
+var delta : array 1 .. cnnNodes of real
+
+procedure initialize (scratch : boolean)
+    if not scratch then
+        state.rate := 0.00002
+        loadClassifier (classifier)
+        return
+    end if
+    state.rate := 0.001
+    for n : 1 .. 5
+        const s := stages (n)
+        const scale := sqrt (6 / (s.rows * s.span))
+        for i : s.filters .. s.bias - 1
+            kernels (i) := scale * jitter
+        end for
+        for i : s.bias .. s.bias + s.channels - 1
+            kernels (i) := 0
+        end for
+    end for
+end initialize
+
+procedure backward (n : int)
+    const s := stages (n)
+    const channels := s.channels
+    const pitch := s.pitch
+    const span := s.span
+    if n > 1 then
+        for i : s.src .. s.dst - 1
+            delta (i) := 0
+        end for
+    end if
+    var first := s.dst
+    for y : 0 .. s.width - 1
+        var origin := s.src + y * s.rowStep
+        for x : 0 .. s.width - 1
+            const last := first + channels - 1
+            const offset := s.bias - first
+            for j : first .. last
+                gradient (offset + j) += delta (j)
+            end for
+            var w := s.filters - first
+            var base := origin
+            for row : 1 .. s.rows
+                for i : base .. base + span - 1
+                    const a := activation (i)
+                    if a > 0 then
+                        var sum := 0.0
+                        for j : first .. last
+                            const g := delta (j)
+                            gradient (w + j) += a * g
+                            sum += kernels (w + j) * g
+                        end for
+                        if n > 1 then
+                            delta (i) += sum
+                        end if
+                    end if
+                    w += channels
+                end for
+                base += pitch
+            end for
+            origin += s.stride
+            first += channels
+        end for
+    end for
+end backward
+
+var augmented : Digit
+procedure evaluate (image : Digit, digitClass : int, training : boolean, var loss : real)
+    var best : int
+    if training then
+        augment (image, augmented)
+        best := classify (augmented)
+    else
+        best := classify (image)
+    end if
+    const peak := activation (logits + best)
+    const target := logits + digitClass
+    var total := 0.0
+    for j : logits .. cnnNodes
+        delta (j) := exp (activation (j) - peak)
+        total += delta (j)
+    end for
+    loss += ln (total) + (peak - activation (target))
+    if training then
+        for j : logits .. cnnNodes
+            delta (j) /= total
+        end for
+        delta (target) -= 1
+        for decreasing n : 5 .. 1
+            backward (n)
+        end for
+    end if
+end evaluate
+
+include "fit.ti"

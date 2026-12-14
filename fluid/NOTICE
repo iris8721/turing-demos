@@ -1,6 +1,11 @@
+Fluid's visual and interaction reference is Pavel Dobryakov's WebGL Fluid Simulation:
+https://github.com/PavelDoGreat/WebGL-Fluid-Simulation
+
+Upstream license:
+
 MIT License
 
-Copyright (c) 2024 iris8721
+Copyright (c) 2017 Pavel Dobryakov
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

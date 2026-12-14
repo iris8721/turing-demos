@@ -1,0 +1,108 @@
+const paper := 0
+const ink := 1
+const quiet := 2
+const paint := 3
+const highlight := 4
+var width, height, samples, left, right, bottom, top : int
+var photo := 0
+var path, signature : string
+
+procedure setPaper
+    RGB.SetColour (paper, 0.973, 0.966, 0.945)
+    RGB.SetColour (ink, 0.098, 0.105, 0.102)
+    RGB.SetColour (quiet, 0.39, 0.39, 0.37)
+    RGB.SetColour (highlight, 0.884, 0.904, 0.897)
+    Draw.FillBox (0, 0, maxx, maxy, paper)
+end setPaper
+
+include "search.ti"
+
+function imageName (name : string) : boolean
+    if length (name) < 4 then
+        result false
+    end if
+    const tail := Str.Lower (name (max (1, length (name) - 4) .. *))
+    result tail (* - 3 .. *) = ".png" or tail (* - 3 .. *) = ".jpg" or tail = ".jpeg"
+end imageName
+
+function loadPhoto (name : string) : boolean
+    if not imageName (name) then
+        result false
+    end if
+    const source := Pic.FileNew (name)
+    if source = 0 then
+        result false
+    end if
+    const w := Pic.Width (source)
+    const h := Pic.Height (source)
+    const fit := min (maxWidth / w, maxHeight / h)
+    width := max (1, round (fit * w))
+    height := max (1, round (fit * h))
+    samples := width * height
+    left := (maxx + 1 - width) div 2
+    bottom := 73 + (maxHeight - height) div 2
+    right := left + width - 1
+    top := bottom + height - 1
+    if photo not= 0 then
+        Pic.Free (photo)
+    end if
+    photo := Pic.Scale (source, width, height)
+    Pic.Free (source)
+    path := name
+    setPaper
+    Pic.Draw (photo, left, bottom, picCopy)
+    View.Update
+    sampleChannel (targetR, meanR, 1, 0, 0)
+    sampleChannel (targetG, meanG, 0, 1, 0)
+    sampleChannel (targetB, meanB, 0, 0, 1)
+    var a := w
+    var b := h
+    for i : 0 .. samples - 1
+        const rgb := targetR (i) * 65536 + targetG (i) * 256 + targetB (i)
+        a := (a * 31 + rgb) mod 67108859
+        b := (b * 29 + rgb) mod 71636233
+    end for
+    signature := intstr (width) + "x" + intstr (height) + "-" + intstr (a) + "-" + intstr (b)
+    setPaper
+    restart
+    result true
+end loadPhoto
+
+function colourText (r, g, b : int) : string
+    result "rgb(" + intstr (r) + "," + intstr (g) + "," + intstr (b) + ")"
+end colourText
+
+function point (x, y : int) : string
+    result intstr (x) + "," + intstr (height - y)
+end point
+
+function exportSVG (filename : string) : boolean
+    var f : int
+    open : f, filename, put
+    if f <= 0 then
+        result false
+    end if
+    put : f, "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"", width, "\" height=\"", height,
+        "\" viewBox=\"0 0 ", width, " ", height, "\">"
+    put : f, "<rect width=\"100%\" height=\"100%\" fill=\"", colourText (meanR, meanG, meanB), "\"/>"
+    put : f, "<g fill-opacity=\"0.", opacity, "\">"
+    for i : 1 .. layers
+        const t := history (i)
+        put : f, "<polygon fill=\"", colourText (channel (t.r), channel (t.g), channel (t.b)),
+            "\" points=\"", point (t.x1, t.y1), " ", point (t.x2, t.y2), " ", point (t.x3, t.y3), "\"/>"
+    end for
+    put : f, "</g></svg>"
+    close : f
+    result Error.Last = 0
+end exportSVG
+
+function exportArt (filename : string) : boolean
+    if File.Exists (filename) or Dir.Exists (filename) then
+        result false
+    end if
+    if filename (* - 3 .. *) = ".svg" then
+        result exportSVG (filename)
+    end if
+    Pic.ScreenSave (left, bottom, right, top, filename)
+    result Error.Last = 0
+end exportArt

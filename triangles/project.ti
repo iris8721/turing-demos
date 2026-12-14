@@ -1,0 +1,176 @@
+function projectName (version : int) : string
+    result "triangles-" + signature + "-" + intstr (version) + ".tri"
+end projectName
+
+function latestVersion (before : int) : int
+    const d := Dir.Open (".")
+    if d <= 0 then
+        result 0
+    end if
+    var latest := 0
+    const prefix := "triangles-" + signature + "-"
+    loop
+        const name := Dir.Get (d)
+        exit when name = ""
+        if length (name) > length (prefix) + 4 and index (name, prefix) = 1 and name (* - 3 .. *) = ".tri" then
+            const s := name (length (prefix) + 1 .. * - 4)
+            if strintok (s) then
+                const v := strint (s)
+                if v > latest and v < before and name = projectName (v) then
+                    latest := v
+                end if
+            end if
+        end if
+    end loop
+    Dir.Close (d)
+    result latest
+end latestVersion
+
+function digest (previous : int, s : string) : int
+    var n := previous
+    for i : 1 .. length (s)
+        n := (n * 31 + ord (s (i))) mod 67108859
+    end for
+    result n
+end digest
+
+function rowText (t : Triangle) : string
+    result intstr (t.x1) + " " + intstr (t.y1) + " " + intstr (t.x2) + " " + intstr (t.y2) + " " +
+        intstr (t.x3) + " " + intstr (t.y3) + " " + intstr (t.r) + " " + intstr (t.g) + " " + intstr (t.b)
+end rowText
+
+function writeProject (f : int) : boolean
+    handler (e)
+        result false
+    end handler
+    put : f, "Triangles-1 ", signature
+    const meta := intstr (layers) + " " + intstr (seed) + " " + frealstr (errorSum, 0, 0)
+    put : f, meta
+    var checksum := digest (0, meta)
+    for i : 1 .. layers
+        const s := rowText (history (i))
+        put : f, s
+        checksum := digest (checksum, s)
+    end for
+    put : f, "End ", checksum
+    result Error.Last = 0
+end writeProject
+
+var pending : flexible array 1 .. 0 of Triangle
+var pendingLayers, pendingSeed : int
+var pendingError : string
+
+function readProject (f : int) : boolean
+    handler (e)
+        result false
+    end handler
+    var header, id : string
+    get : f, header, id
+    if header not= "Triangles-1" or id not= signature then
+        result false
+    end if
+    get : f, pendingLayers, pendingSeed, pendingError
+    if pendingLayers < 0 or pendingSeed <= 0 or pendingSeed >= 2147483647 then
+        result false
+    end if
+    var checksum := digest (0, intstr (pendingLayers) + " " + intstr (pendingSeed) + " " + pendingError)
+    for i : 1 .. pendingLayers
+        var t : Triangle
+        get : f, t.x1, t.y1, t.x2, t.y2, t.x3, t.y3, t.r, t.g, t.b
+        if min (t.x1, min (t.x2, t.x3)) < -8192 or max (t.x1, max (t.x2, t.x3)) > 8192 or
+                t.y1 < -8192 or t.y3 > 8192 or t.y1 >= height or t.y3 <= 0 or
+                t.y1 > t.y2 or t.y2 > t.y3 or t.y1 = t.y3 or
+                t.r < 0 or t.r > peak or t.g < 0 or t.g > peak or t.b < 0 or t.b > peak then
+            result false
+        end if
+        checksum := digest (checksum, rowText (t))
+        if i > upper (pending) then
+            new pending, max (128, 2 * upper (pending))
+        end if
+        pending (i) := t
+    end for
+    var footer : string
+    var expected : int
+    get : f, footer, expected
+    result footer = "End" and expected = checksum and eof (f)
+end readProject
+
+function stageProject (filename : string) : boolean
+    var f : int
+    open : f, filename, get
+    if f <= 0 then
+        result false
+    end if
+    const ok := readProject (f)
+    close : f
+    result ok and Error.Last = 0
+end stageProject
+
+% Only publish a complete, re-readable generation. Older saves are immutable.
+function saveProject : boolean
+    var version := latestVersion (2147483647) + 1
+    loop
+        if version = 2147483647 then
+            result false
+        end if
+        exit when not File.Exists (projectName (version)) and not File.Exists (projectName (version) + ".part")
+        version += 1
+    end loop
+    const name := projectName (version)
+    const temp := name + ".part"
+    var f : int
+    open : f, temp, put
+    if f <= 0 then
+        result false
+    end if
+    const ok := writeProject (f)
+    close : f
+    if Error.Last not= 0 or not ok or not stageProject (temp) then
+        result false
+    end if
+    File.Rename (temp, name)
+    result Error.Last = 0
+end saveProject
+
+function applyProject : boolean
+    const oldLayers := layers
+    const oldSeed := seed
+    restart
+    for i : 1 .. pendingLayers
+        const before := errorSum
+        composite (pending (i))
+        exit when errorSum >= before
+        layers += 1
+    end for
+    if layers = pendingLayers and frealstr (errorSum, 0, 0) = pendingError then
+        if layers > upper (history) then
+            new history, layers
+        end if
+        for i : 1 .. layers
+            history (i) := pending (i)
+        end for
+        seed := pendingSeed
+        result true
+    end if
+    restart
+    for i : 1 .. oldLayers
+        composite (history (i))
+    end for
+    layers := oldLayers
+    seed := oldSeed
+    result false
+end applyProject
+
+function resumeProject : boolean
+    var version := latestVersion (2147483647)
+    loop
+        exit when version = 0
+        if stageProject (projectName (version)) then
+            if applyProject then
+                result true
+            end if
+        end if
+        version := latestVersion (version)
+    end loop
+    result false
+end resumeProject

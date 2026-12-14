@@ -1,0 +1,56 @@
+function jitter : real
+    result randomUnit * 2 - 1
+end jitter
+
+procedure augment (source : Digit, var warped : Digit)
+    const angle := 0.21 * jitter
+    const xx := cos (angle) * (1 + 0.1 * jitter)
+    const xy := -sin (angle) + 0.13 * jitter
+    const yx := sin (angle)
+    const yy := cos (angle) * (1 + 0.1 * jitter)
+    const dx := 1.65 * jitter
+    const dy := 1.65 * jitter
+    const bendX := 0.58 * jitter
+    const bendY := 0.58 * jitter
+    const phaseX := 3.14159265 * jitter
+    const phaseY := 3.14159265 * jitter
+    const mid := (side - 1) / 2
+    const pitch := side + 2
+    var padded : array 0 .. pitch * pitch - 1 of nat1
+    for i : 0 .. pitch - 1
+        padded (i) := 0
+        padded (upper (padded) - i) := 0
+    end for
+    for y : 0 .. side - 1
+        const base := (y + 1) * pitch
+        padded (base) := 0
+        padded (base + side + 1) := 0
+        for x : 1 .. side
+            padded (base + x) := source (y * side + x)
+        end for
+    end for
+    var vertical : array 0 .. side - 1 of real
+    for x : 0 .. side - 1
+        vertical (x) := yx * (x - mid) + bendY * sin ((x - mid) * 0.26 + phaseY)
+    end for
+    for y : 0 .. side - 1
+        const u0 := mid + dx + xy * (y - mid) + bendX * sin ((y - mid) * 0.26 + phaseX)
+        const v0 := mid + dy + yy * (y - mid)
+        for x : 0 .. side - 1
+            const u := u0 + xx * (x - mid)
+            const v := v0 + vertical (x)
+            const sx := floor (u)
+            const sy := floor (v)
+            var intensity := 0.0
+            if sx >= -1 and sy >= -1 and sx < side and sy < side then
+                const fx := u - sx
+                const fy := v - sy
+                const pos := (sy + 1) * pitch + sx + 1
+                const top := (1 - fx) * padded (pos) + fx * padded (pos + 1)
+                const bottom := (1 - fx) * padded (pos + pitch) + fx * padded (pos + pitch + 1)
+                intensity := (1 - fy) * top + fy * bottom
+            end if
+            warped (y * side + x + 1) := round (intensity)
+        end for
+    end for
+end augment

@@ -1,0 +1,154 @@
+include "checkpoint.ti"
+
+procedure adam (size : int, var model : Weights)
+    state.stepNo += 1
+    const alpha := state.rate * sqrt (1 - 0.999 ** state.stepNo) / (1 - 0.9 ** state.stepNo)
+    for i : 1 .. parameters
+        const g := gradient (i) / size
+        moment (i) := 0.9 * moment (i) + 0.1 * g
+        variance (i) := 0.999 * variance (i) + 0.001 * g * g
+        model (i) -= alpha * moment (i) / (sqrt (variance (i)) + 1.0e-7)
+        gradient (i) := 0
+    end for
+end adam
+
+var image : Digit
+procedure scoreRow (position : int, training : boolean, var loss : real)
+    const sample := order (position)
+    readImage (sample, image)
+    evaluate (image, labels (sample), training, loss)
+end scoreRow
+
+procedure checkIncumbent (var model : Weights)
+    const path := savedModel (checkpoint)
+    if not File.Exists (path) then
+        if state.savedLoss < noScore then
+            fail ("Missing saved weights: " + checkpoint)
+        end if
+        return
+    end if
+    var hash : Digest
+    readModel (path, model, hash)
+    if state.savedLoss < noScore and sameDigest (hash, state.saved) then
+        return
+    end if
+    var loss := 0.0
+    for i : trainingRows + 1 .. imageCount
+        scoreRow (i, false, loss)
+    end for
+    state.savedLoss := loss / validationRows
+    state.saved := hash
+    put "Existing validation loss ", state.savedLoss : 0 : 6
+end checkIncumbent
+
+procedure startOptimizer (var model : Weights, mode : string)
+    for i : 1 .. parameters
+        gradient (i) := 0
+    end for
+    if mode = "resume" then
+        restore (model)
+        put "Resuming epoch ", state.epoch, " at step ", state.stepNo
+    else
+        initialize (mode = "scratch")
+        for i : 1 .. parameters
+            moment (i) := 0
+            variance (i) := 0
+        end for
+        saveState (model)
+    end if
+end startOptimizer
+
+procedure trainBatch (var model : Weights)
+    const last := min (trainingRows, state.completed + batch)
+    for i : state.completed + 1 .. last
+        scoreRow (i, true, state.trainLoss)
+    end for
+    adam (last - state.completed, model)
+    state.completed := last
+end trainBatch
+
+function pauseRequested : boolean
+    result hasch and ord (getchar) = 27
+end pauseRequested
+
+procedure trainEpochs (var model : Weights)
+    loop
+        exit when state.epoch > epochs or state.patience = 0
+        loop
+            exit when state.completed = trainingRows
+            trainBatch (model)
+            if pauseRequested then
+                saveState (model)
+                return
+            end if
+            if state.stepNo mod 64 = 0 then
+                saveState (model)
+                put "Epoch ", state.epoch, "    ", state.completed, " / ", trainingRows
+            end if
+        end loop
+        loop
+            exit when state.validated = validationRows
+            scoreRow (trainingRows + state.validated + 1, false, state.validLoss)
+            state.validated += 1
+            if pauseRequested then
+                saveState (model)
+                return
+            end if
+            if state.validated mod 2048 = 0 then
+                saveState (model)
+            end if
+        end loop
+        const score := state.validLoss / validationRows
+        put "Epoch ", state.epoch, " / ", epochs, "    train ", state.trainLoss / trainingRows : 0 : 6,
+            "    validation ", score : 0 : 6
+        publish (model, score)
+        finishEpoch (score)
+        saveState (model)
+        if state.epoch <= epochs and state.patience > 0 then
+            arrange (state.epoch)
+        end if
+    end loop
+end trainEpochs
+
+procedure fit (var model : Weights)
+    var mode := ""
+    if nargs = 1 then
+        mode := fetcharg (1)
+    end if
+    if nargs > 1 or mode not= "" and mode not= "resume" and mode not= "restart" and mode not= "scratch" then
+        fail ("Expected resume, restart, scratch or no arguments.")
+    end if
+    if mode = "" and (File.Exists (slotPath (0)) or File.Exists (slotPath (1))) then
+        fail ("Training state exists. Use resume, restart or scratch.")
+    end if
+    selectState
+    if mode = "resume" and generation = 0 then
+        fail ("No valid training state for " + checkpoint)
+    end if
+    put "Reading ", csvName
+    prepareRows (csvName)
+    put trainingRows, " training, ", validationRows, " validation"
+    if mode = "resume" then
+        if not matchesDataset then
+            releaseRows
+            fail ("Training data changed. Restore the original CSV or start a new run.")
+        end if
+        if state.epoch > epochs or state.patience = 0 then
+            releaseRows
+            put "Run complete. Use restart or scratch for a new run."
+            return
+        end if
+    else
+        resetRun
+    end if
+    arrange (state.epoch)
+    checkIncumbent (model)
+    startOptimizer (model, mode)
+    trainEpochs (model)
+    releaseRows
+    if state.epoch <= epochs and state.patience > 0 then
+        put "Paused at step ", state.stepNo, ". Use resume to continue."
+    else
+        put "Best validation loss ", state.bestLoss : 0 : 6
+    end if
+end fit

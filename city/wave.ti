@@ -1,0 +1,406 @@
+% Tiles 1..15 are street bitmasks, 16..19 face a door in direction tile - 15.
+const cols := 15
+const rows := 10
+const stride := cols + 2
+const cells := stride * (rows + 2)
+const garden := 20
+const east := 1
+const north := 2
+const west := 3
+const south := 4
+var delta : array 1 .. 4 of int := init (1, stride, -1, -stride)
+var opposite : array 1 .. 4 of int := init (3, 4, 1, 2)
+var land : array 0 .. cells - 1 of boolean
+var style, tile, options, roads : array 0 .. cells - 1 of int
+var allowed : array 0 .. cells - 1, 1 .. garden of boolean
+var link : array 1 .. 15, 1 .. 4 of boolean
+var weight : array 1 .. garden of int
+var seed, state : int
+
+function roll (n : int) : int
+    state := 48271 * (state mod 44488) - 3399 * (state div 44488)
+    if state <= 0 then
+        state += 2147483647
+    end if
+    result state mod n
+end roll
+
+function cell (x, y : int) : int
+    result y * stride + x
+end cell
+
+const centre := 5 * stride + 8
+for t : 1 .. 15
+    var degree := 0
+    for d : 1 .. 4
+        link (t, d) := t div (2 ** (d - 1)) mod 2 = 1
+        if link (t, d) then
+            degree += 1
+        end if
+    end for
+    if degree = 1 then
+        weight (t) := 1
+    elsif t = 5 or t = 10 then
+        weight (t) := 12
+    elsif degree = 2 then
+        weight (t) := 5
+    elsif degree = 3 then
+        weight (t) := 8
+    else
+        weight (t) := 2
+    end if
+end for
+for t : 16 .. 19
+    weight (t) := 13
+end for
+weight (garden) := 7
+
+var plan : array 0 .. cells - 1 of int
+var queued, seen, changed : array 0 .. cells - 1 of boolean
+var pending, flood : array 1 .. cells of int
+var count, last, settled, plots : int
+var streetsChanged : boolean
+
+procedure enqueue (i : int)
+    if not queued (i) then
+        count += 1
+        pending (count) := i
+        queued (i) := true
+    end if
+end enqueue
+
+procedure ban (i, t : int)
+    if allowed (i, t) then
+        allowed (i, t) := false
+        options (i) -= 1
+        if t <= 15 then
+            roads (i) -= 1
+            streetsChanged := true
+        end if
+        assert options (i) > 0
+        enqueue (i)
+        changed (i) := true
+    end if
+end ban
+
+procedure forceRoad (i : int)
+    for t : 16 .. garden
+        ban (i, t)
+    end for
+end forceRoad
+
+procedure banCorner (i, d : int)
+    const turn := d mod 4 + 1
+    for t : 1 .. 15
+        if link (t, d) and link (t, turn) then
+            ban (i, t)
+        end if
+    end for
+end banCorner
+
+% A door must face the side of a street, not an open road connection.
+procedure constrain (i : int)
+    for d : 1 .. 4
+        const j := i + delta (d)
+        if land (j) then
+            const back := opposite (d)
+            var openings := 0
+            for t : 1 .. 15
+                if allowed (i, t) and link (t, d) then
+                    openings += 1
+                end if
+            end for
+            const closed := roads (i) > openings
+            const lots := options (i) - roads (i)
+            if openings = 0 or lots = 0 then
+                for t : 1 .. 15
+                    if (link (t, back) and openings = 0) or (not link (t, back) and lots = 0) then
+                        ban (j, t)
+                    end if
+                end for
+            end if
+            if not closed then
+                ban (j, 15 + back)
+                if lots = 0 or (lots = 1 and allowed (i, 15 + d)) then
+                    for t : 16 .. garden
+                        ban (j, t)
+                    end for
+                end if
+            end if
+        end if
+    end for
+    % Two mandatory streets on a diagonal rule out both inward turns:
+    % either turn would force the other two plots and fill a 2x2 block.
+    if roads (i) = options (i) then
+        for d : 1 .. 4
+            const a := i + delta (d)
+            const b := i + delta (d mod 4 + 1)
+            const c := b + delta (d)
+            if land (a) and land (b) and land (c) then
+                if roads (c) = options (c) then
+                    banCorner (i, d)
+                    banCorner (c, opposite (d))
+                end if
+            end if
+        end for
+    end if
+end constrain
+
+% Propagation guarantees a matching opening on the opposite edge.
+procedure connect
+    for i : 0 .. cells - 1
+        seen (i) := false
+    end for
+    var head, tail := 1
+    seen (centre) := true
+    flood (1) := centre
+    loop
+        exit when head > tail
+        const i := flood (head)
+        head += 1
+        for d : 1 .. 4
+            const j := i + delta (d)
+            if not seen (j) and roads (j) > 0 then
+                for t : 1 .. 15
+                    if allowed (i, t) and link (t, d) then
+                        seen (j) := true
+                        tail += 1
+                        flood (tail) := j
+                        exit
+                    end if
+                end for
+            end if
+        end for
+    end loop
+    for i : 0 .. cells - 1
+        if not seen (i) and roads (i) > 0 then
+            for t : 1 .. 15
+                ban (i, t)
+            end for
+        end if
+    end for
+end connect
+
+procedure propagate
+    loop
+        loop
+            exit when count = 0
+            const i := pending (count)
+            count -= 1
+            queued (i) := false
+            constrain (i)
+        end loop
+        exit when not streetsChanged
+        streetsChanged := false
+        connect
+    end loop
+    settled := 0
+    for i : 0 .. cells - 1
+        if options (i) = 1 then
+            settled += 1
+            for t : 1 .. garden
+                if allowed (i, t) then
+                    tile (i) := t
+                    exit
+                end if
+            end for
+        else
+            tile (i) := 0
+        end if
+    end for
+end propagate
+
+procedure resetWave
+    count := 0
+    last := 0
+    streetsChanged := true
+    for i : 0 .. cells - 1
+        queued (i) := false
+        changed (i) := false
+        options (i) := 0
+        roads (i) := 0
+        if land (i) then
+            options (i) := garden
+            roads (i) := 15
+            for t : 1 .. garden
+                allowed (i, t) := true
+            end for
+            for d : 1 .. 4
+                if not land (i + delta (d)) then
+                    for t : 1 .. 15
+                        if link (t, d) then
+                            ban (i, t)
+                        end if
+                    end for
+                    ban (i, 15 + d)
+                end if
+            end for
+        end if
+    end for
+    forceRoad (centre)
+    forceRoad (cell (2, 5))
+    forceRoad (cell (14, 6))
+    forceRoad (cell (8, 2))
+    forceRoad (cell (8, 9))
+    propagate
+end resetWave
+
+procedure avenue (x1, y1, x2, y2 : int)
+    for x : min (x1, x2) .. max (x1, x2)
+        for y : min (y1, y2) .. max (y1, y2)
+            forceRoad (cell (x, y))
+        end for
+    end for
+end avenue
+
+% Join the five compulsory streets before growing side streets. The elbows
+% stay at least two plots from the spine, leaving room for a closed corner.
+procedure boulevards
+    if roll (2) = 0 then
+        avenue (8, 2, 8, 9)
+        for side : 0 .. 1
+            const x := 2 + side * 12
+            const y := 5 + side
+            const bend := 3 + side * 7 + roll (4)
+            const crossing := 4 + roll (5)
+            avenue (x, y, bend, y)
+            avenue (bend, y, bend, crossing)
+            avenue (bend, crossing, 8, crossing)
+        end for
+    else
+        avenue (2, 5, 14, 5)
+        for side : 0 .. 1
+            const y := 2 + side * 7
+            const bend := 3 + side * (4 + roll (2))
+            var crossing := 4 + roll (9)
+            for x : min (8, crossing) .. max (8, crossing)
+                if not land (cell (x, bend)) then
+                    crossing := 8
+                    exit
+                end if
+            end for
+            avenue (8, y, 8, bend)
+            avenue (8, bend, crossing, bend)
+            avenue (crossing, bend, crossing, 5)
+        end for
+    end if
+    propagate
+end boulevards
+
+function sampleTile (i, lo, hi : int) : int
+    var total := 0
+    for t : lo .. hi
+        if allowed (i, t) then
+            total += weight (t)
+        end if
+    end for
+    var pick := roll (total)
+    var t := lo
+    loop
+        if allowed (i, t) then
+            pick -= weight (t)
+            exit when pick < 0
+        end if
+        t += 1
+    end loop
+    result t
+end sampleTile
+
+procedure commitTile (i, t : int)
+    assert allowed (i, t)
+    for other : 1 .. garden
+        if other not= t then
+            ban (i, other)
+        end if
+    end for
+    propagate
+end commitTile
+
+% Every mandatory street touches the connected network. Stopping its
+% expansion is always legal: all remaining optional plots can be gardens.
+procedure planTown
+    boulevards
+    loop
+        var fewest := 16
+        var ties, next := 0
+        for i : 0 .. cells - 1
+            if options (i) > 1 and roads (i) = options (i) and options (i) <= fewest then
+                if options (i) < fewest then
+                    fewest := options (i)
+                    ties := 0
+                end if
+                ties += 1
+                if roll (ties) = 0 then
+                    next := i
+                end if
+            end if
+        end for
+        exit when next = 0
+        commitTile (next, sampleTile (next, 1, 15))
+    end loop
+    for i : 0 .. cells - 1
+        plan (i) := tile (i)
+        if land (i) and tile (i) = 0 then
+            assert roads (i) = 0
+            plan (i) := sampleTile (i, 16, garden)
+        end if
+    end for
+end planTown
+
+procedure replayTown
+    resetWave
+    state := seed
+end replayTown
+
+procedure beginTown (s : int)
+    seed := s
+    state := s
+    plots := 0
+    for i : 0 .. cells - 1
+        land (i) := false
+    end for
+    const inlet := 4 + roll (9)
+    for x : 1 .. cols
+        const coast := max (0, abs (8 - x) - 4)
+        var lo := 1 + coast + roll (2)
+        var hi := 10 - coast - roll (2)
+        if x = inlet then
+            lo := min (4, lo + 2)
+        end if
+        if x = 8 then
+            lo := 1
+            hi := 10
+        end if
+        for y : lo .. hi
+            const i := cell (x, y)
+            land (i) := true
+            plots += 1
+            style (i) := roll (1000000)
+        end for
+    end for
+    resetWave
+    planTown
+    replayTown
+end beginTown
+
+% Only the order of observation changes. Each observation still propagates
+% through the live domains, with the seed's full solution as its witness.
+procedure collapse (preferred : int)
+    last := preferred
+    var fewest := garden + 1
+    var ties := 0
+    for i : 0 .. cells - 1
+        changed (i) := false
+        if options (preferred) < 2 and options (i) > 1 and options (i) <= fewest then
+            if options (i) < fewest then
+                fewest := options (i)
+                ties := 0
+            end if
+            ties += 1
+            if roll (ties) = 0 then
+                last := i
+            end if
+        end if
+    end for
+    commitTile (last, plan (last))
+end collapse

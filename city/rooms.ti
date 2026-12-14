@@ -1,0 +1,492 @@
+const walnut := dye (85, 55, 52)
+const seam := dye (157, 100, 67)
+const boards := dye (198, 136, 83)
+const floorLight := dye (220, 161, 98)
+const flax := dye (241, 195, 135)
+const ruby := dye (169, 66, 57)
+const rose := dye (212, 94, 68)
+const sky := dye (159, 219, 214)
+
+function roomName (i : int) : string
+    const kind := trade (style (i))
+    if kind = 0 then
+        result "Cottage"
+    elsif kind = 1 then
+        result "Bakery"
+    elsif kind = 2 then
+        result "Greengrocer"
+    elsif kind = 3 then
+        result "Painter's studio"
+    elsif kind = 4 then
+        result "Library"
+    elsif kind = 5 then
+        result "Tavern"
+    elsif kind = 6 then
+        result "Pottery"
+    elsif kind = 7 then
+        result "Florist"
+    elsif kind = 8 then
+        result "Sail loft"
+    elsif kind = 9 then
+        result "Observatory"
+    elsif kind = 10 then
+        result "Music hall"
+    else
+        result "Tea house"
+    end if
+end roomName
+
+procedure pot (x, y : int)
+    box (x - 3, y, 7, 5, brick)
+    box (x - 2, y + 1, 4, 4, terra)
+    box (x - 4, y + 4, 9, 2, clay)
+    box (x - 3, y + 5, 6, 1, blush)
+    box (x - 1, y + 6, 2, 7, pine)
+    soft (x - 6, y + 7, 6, 4, leaves)
+    soft (x, y + 9, 6, 4, laurel)
+    soft (x - 3, y + 11, 4, 5, lime)
+    box (x - 5, y + 10, 3, 1, tips)
+    box (x + 2, y + 12, 3, 1, lime)
+end pot
+
+procedure rug (x, y, w, h : int, cool : boolean)
+    var warp := ruby
+    var weft := rose
+    if cool then
+        warp := shutter
+        weft := glass
+    end if
+    for k : 0 .. h div 2 - 1
+        box (x - 2, y + 2 * k, w + 4, 1, flax)
+    end for
+    box (x, y, w, h, warp)
+    box (x + 2, y + 2, w - 4, h - 4, flax)
+    box (x + 3, y + 3, w - 6, h - 6, weft)
+    for j : 0 .. w div 6 - 2
+        dot (x + j * 6 + 5, y + 4, flax)
+        dot (x + j * 6 + 5, y + h - 5, flax)
+    end for
+    for k : -5 .. 5
+        const half := 10 - 2 * abs (k)
+        box (x + w div 2 - half, y + h div 2 + k, 2 * half + 1, 1, warp)
+    end for
+    box (x + w div 2 - 2, y + h div 2, 5, 1, flax)
+    box (x + w div 2, y + h div 2 - 2, 1, 5, flax)
+end rug
+
+procedure bench (x, y, w, h : int)
+    box (x + 1, y - 1, w + 1, h, seam)
+    box (x, y, 3, 7, walnut)
+    box (x + w - 3, y, 3, 7, walnut)
+    box (x - 1, y + 3, w + 2, h + 1, walnut)
+    box (x, y + 5, w, h - 2, honey)
+    box (x, y + h + 2, w, 1, flax)
+    box (x, y + 4, w, 1, oak)
+    for k : 0 .. (h - 5) div 4
+        box (x, y + 7 + k * 4, w, 1, boards)
+    end for
+end bench
+
+procedure loaf (x, y : int)
+    soft (x, y, 9, 5, chestnut)
+    soft (x, y + 1, 8, 5, oak)
+    soft (x + 1, y + 2, 7, 4, butter)
+    for j : 1 .. 3
+        box (x + j * 2, y + 4, 1, 2, honey)
+    end for
+end loaf
+
+procedure produce (x, y, a : int)
+    box (x, y, 14, 13, walnut)
+    box (x + 1, y + 2, 12, 10, wood)
+    box (x + 1, y + 1, 12, 2, oak)
+    box (x + 1, y + 11, 12, 1, honey)
+    var fruit := vermilion
+    var fleck := blush
+    if a mod 3 = 1 then
+        fruit := leaves
+        fleck := tips
+    elsif a mod 3 = 2 then
+        fruit := melon
+        fleck := butter
+    end if
+    for k : 0 .. 5
+        const u := x + 1 + k mod 3 * 4
+        const v := y + 3 + k div 3 * 4
+        soft (u, v, 4, 4, fruit)
+        dot (u + 1, v + 2, fleck)
+        dot (u + 2, v + 3, laurel)
+    end for
+end produce
+
+procedure shelf (x, y, a : int)
+    box (x, y, 26, 23, walnut)
+    for j : 0 .. 2
+        const v := y + j * 7 + 2
+        box (x + 1, v - 1, 24, 1, oak)
+        for k : 0 .. 9
+            const u := x + 2 + k * 2 + k div 5
+            const n := (a div (j + 1) + 13 * k + j) mod 7
+            var c := flax
+            if n < 2 then
+                c := glass
+            elsif n < 4 then
+                c := rose
+            elsif n = 4 then
+                c := laurel
+            end if
+            box (u, v, 2, 5 - n mod 3, c)
+            dot (u, v + 1, butter)
+        end for
+    end for
+    box (x, y + 22, 26, 1, honey)
+end shelf
+
+procedure book (x, y : int)
+    box (x, y, 11, 7, brick)
+    box (x + 1, y + 1, 9, 6, sail)
+    box (x + 5, y + 1, 1, 6, sand)
+    box (x + 2, y + 5, 2, 1, stone)
+    box (x + 6, y + 3, 3, 1, stone)
+    box (x + 6, y + 5, 3, 1, stone)
+end book
+
+procedure bed (x, y : int, cool : boolean)
+    var blanket := rose
+    var fold := ruby
+    if cool then
+        blanket := glass
+        fold := shutter
+    end if
+    box (x + 2, y - 1, 21, 30, seam)
+    box (x, y, 21, 32, walnut)
+    box (x + 1, y + 1, 19, 30, oak)
+    box (x + 2, y + 3, 17, 25, linen)
+    soft (x + 4, y + 21, 13, 5, sailShade)
+    soft (x + 4, y + 22, 12, 5, sail)
+    box (x + 2, y + 4, 17, 15, fold)
+    box (x + 2, y + 5, 15, 14, blanket)
+    box (x + 2, y + 17, 17, 2, flax)
+    box (x + 2, y + 7, 17, 1, flax)
+    for k : 0 .. 2
+        const u := x + 5 + 5 * k
+        box (u, y + 10, 1, 5, fold)
+        box (u - 1, y + 11, 3, 3, fold)
+        dot (u, y + 12, flax)
+    end for
+    box (x, y + 3, 21, 2, honey)
+end bed
+
+procedure fireplace (x, y : int)
+    box (x, y, 24, 19, walnut)
+    box (x + 1, y + 1, 22, 17, brick)
+    for j : 0 .. 3
+        for k : 0 .. 2
+            box (x + 1 + k * 7 + j mod 2, y + 2 + j * 4, 6, 3, clay)
+        end for
+    end for
+    box (x + 5, y + 2, 14, 8, ink)
+    box (x + 7, y + 9, 10, 3, ink)
+    soft (x + 8, y + 2, 9, 5, vermilion)
+    soft (x + 10, y + 3, 4, 7, melon)
+    box (x + 9, y + 3, 6, 2, butter)
+    box (x + 11, y + 5, 2, 2, butter)
+    box (x - 1, y + 17, 26, 2, chestnut)
+    box (x - 1, y + 19, 26, 1, honey)
+end fireplace
+
+procedure easel (x, y, a : int)
+    box (x + 2, y, 2, 27, wood)
+    box (x + 19, y, 2, 27, wood)
+    box (x + 10, y + 3, 3, 26, oak)
+    box (x, y + 6, 23, 20, walnut)
+    box (x + 1, y + 7, 21, 18, sail)
+    box (x + 2, y + 8, 19, 16, sky)
+    soft (x + 4 + a mod 10, y + 18, 5, 5, butter)
+    box (x + 2, y + 8, 19, 7, water)
+    box (x + 2, y + 14, 12, 2, roofMid)
+    box (x + 2, y + 16, 7, 2, roofLight)
+    box (x + 12, y + 10, 7, 1, brick)
+    for k : 1 .. 5
+        box (x + 10 + k, y + 10 + k, 6 - k, 1, sail)
+    end for
+    box (x - 1, y + 5, 25, 2, honey)
+end easel
+
+procedure meal (x, y : int)
+    bench (x, y, 24, 13)
+    soft (x + 3, y + 6, 8, 8, sail)
+    soft (x + 4, y + 7, 6, 6, melon)
+    dot (x + 6, y + 9, laurel)
+    dot (x + 8, y + 10, leaves)
+    loaf (x + 13, y + 9)
+    box (x + 13, y + 5, 4, 4, sail)
+    box (x + 13, y + 8, 4, 1, wood)
+    box (x + 9, y - 3, 7, 6, walnut)
+    box (x + 10, y - 1, 5, 4, oak)
+end meal
+
+procedure clockFace
+    box (-4, 32, 8, 11, walnut)
+    box (-3, 33, 6, 9, wood)
+    soft (-3, 36, 6, 6, sail)
+    box (-1, 38, 1, 3, walnut)
+    box (-1, 38, 3, 1, walnut)
+    box (-1, 33, 2, 2, butter)
+end clockFace
+
+include "workshops.ti"
+
+procedure flooring (a, kind : int)
+    if kind = 1 or kind = 2 or kind = 6 or kind = 7 then
+        box (-50, -36, 100, 66, stone)
+        for row : 0 .. 7
+            for col : 0 .. 9
+                var c := sailShade
+                if (row + col) mod 2 = 0 then
+                    c := marble
+                end if
+                if kind = 6 then
+                    c := flax
+                    if (row + col) mod 2 = 0 then
+                        c := floorLight
+                    end if
+                elsif kind = 7 and c = sailShade then
+                    c := copper
+                end if
+                box (-50 + 10 * col, -36 + 8 * row, 9, 7, c)
+            end for
+        end for
+    elsif kind = 11 then
+        box (-50, -36, 100, 66, shutter)
+        for j : 0 .. 4
+            for k : 0 .. 2
+                const u := -49 + j * 20
+                const v := -35 + k * 22
+                box (u, v, 18, 21, flax)
+                for lineNo : 0 .. 9
+                    box (u + 1, v + 1 + 2 * lineNo, 16, 1, beach)
+                end for
+            end for
+        end for
+    else
+        box (-50, -36, 100, 66, seam)
+        for k : 0 .. 12
+            const v := -36 + 5 * k
+            var c := honey
+            if (k + a) mod 4 = 0 then
+                c := boards
+            elsif (k + a) mod 5 = 0 then
+                c := floorLight
+            end if
+            box (-50, v, 100, 4, c)
+            for j : 0 .. 2
+                box (-49 + (k * 17 + a) mod 28 + j * 33, v, 1, 4, seam)
+            end for
+        end for
+    end if
+end flooring
+
+procedure room (i : int)
+    const a := style (i)
+    const kind := trade (a)
+    const door := tile (i) - 15
+    const cool := a mod 2 = 0
+    pitch := 5
+    dx := 500
+    dy := 390
+    soft (-52, -49, 113, 94, shade)
+    box (-55, -46, 110, 94, ink)
+    box (-54, -45, 108, 92, chestnut)
+    box (-52, -38, 104, 81, wood)
+    flooring (a, kind)
+    var wall := plasterShade
+    if kind = 7 or kind = 8 or kind = 11 then
+        wall := copper
+    elsif kind = 9 then
+        wall := indigo
+    elsif kind = 10 then
+        wall := ruby
+    end if
+    box (-50, 30, 100, 14, wall)
+    box (-50, 30, 100, 2, walnut)
+    box (-50, 32, 100, 1, honey)
+    box (-54, 44, 108, 2, terra)
+    box (-53, -37, 2, 79, oak)
+    box (51, -37, 2, 79, oak)
+    box (-52, -40, 104, 3, terra)
+    for k : 0 .. 1
+        const x := k * 41 - 27
+        box (x, 32, 14, 12, walnut)
+        box (x + 1, 33, 12, 10, sky)
+        box (x + 1, 33, 12, 3, pool)
+        box (x + 6, 33, 2, 10, sail)
+        box (x + 1, 38, 12, 1, sail)
+        box (x - 1, 31, 16, 2, linen)
+        if kind = 9 then
+            box (x + 1, 33, 12, 10, midnight)
+            star (x + 4 + k * 4, 39)
+            dot (x + 9, 35, sail)
+            dot (x + 2, 36, sail)
+        elsif kind = 0 or kind = 5 or kind = 10 then
+            var curtain := rose
+            if cool and kind not= 10 then
+                curtain := glass
+            end if
+            box (x - 2, 42, 18, 2, walnut)
+            box (x - 1, 33, 3, 10, curtain)
+            box (x + 12, 33, 3, 10, curtain)
+            box (x - 1, 36, 3, 1, butter)
+            box (x + 12, 36, 3, 1, butter)
+        end if
+    end for
+    if door = south then
+        box (-6, -46, 12, 10, honey)
+        box (-6, -46, 12, 2, flax)
+    elsif door = north then
+        box (-7, 30, 14, 18, walnut)
+        box (-5, 31, 10, 17, honey)
+        box (-5, 46, 10, 2, flax)
+    else
+        var side := -55
+        if door = east then
+            side := 50
+        end if
+        box (side, -6, 5, 12, honey)
+        box (side, -6, 5, 1, walnut)
+    end if
+    if door not= north then
+        clockFace
+    end if
+    if kind = 9 then
+        rug (-16, -14, 32, 28, true)
+        box (-12, -10, 24, 20, midnight)
+        for k : -8 .. 8
+            const half := 8 - abs (k)
+            box (-half, k, 2 * half + 1, 1, indigo)
+            dot (-half, k, gold)
+            dot (half, k, gold)
+        end for
+        star (0, 0)
+        star (-9, 6)
+        star (9, -6)
+    elsif kind = 10 then
+        rug (-15, -33, 30, 56, false)
+    elsif kind = 11 then
+        rug (-12, -13, 24, 26, true)
+    elsif kind not= 1 and kind not= 2 and kind not= 6 and kind not= 7 then
+        rug (-19, -10, 38, 20, cool)
+    end if
+    var left := -46
+    var right := 21
+    if a div 13 mod 2 = 1 then
+        left := 21
+        right := -46
+    end if
+    if kind = 0 then
+        bed (left + 3, 3, cool)
+        bench (right, 13, 24, 11)
+        book (right + 4, 19)
+        readingLight (right + 18, 19)
+        stool (right + 9, 7, oak)
+        rug (right - 1, -29, 27, 20, not cool)
+        if a div 3 mod 2 = 0 then
+            bouquet (right + 18, -32, a)
+        else
+            pot (right + 18, -32)
+        end if
+        meal (left, -27)
+    elsif kind = 1 then
+        fireplace (left, 15)
+        bench (right, 12, 24, 15)
+        loaf (right + 3, 18)
+        loaf (right + 12, 22)
+        bench (-26, -24, 52, 12)
+        for j : 0 .. 3
+            const u := -23 + j * 12
+            if (j + a) mod 3 = 0 then
+                soft (u, -18, 9, 8, walnut)
+                soft (u, -17, 8, 8, honey)
+                soft (u + 1, -16, 6, 6, rose)
+                box (u + 2, -14, 4, 1, butter)
+                box (u + 3, -15, 1, 4, butter)
+            else
+                loaf (u, -17)
+            end if
+        end for
+        barrel (left + 12, -8)
+    elsif kind = 2 then
+        for k : 0 .. 2
+            const u := -46 + (k mod 2) * 10
+            produce (u, 15 - 16 * k, a + k)
+            produce (-14 - u, 15 - 16 * k, a + k + 1)
+        end for
+        bench (-24, -26, 48, 13)
+        book (-19, -19)
+        produce (6, -21, a)
+        box (-5, -16, 9, 2, walnut)
+        box (-2, -14, 3, 6, honey)
+        soft (-4, -11, 7, 7, ink)
+        soft (-3, -10, 5, 5, sail)
+        box (-1, -8, 2, 1, brick)
+        box (-6, -5, 11, 2, roofDark)
+    elsif kind = 3 then
+        easel (left, 7, a)
+        bench (right, 8, 24, 12)
+        for k : 0 .. 3
+            const u := right + 3 + k * 5
+            box (u, 16, 4, 5, linen)
+            box (u + 1, 20, 1, 4 + k mod 3, walnut)
+        end for
+        box (right + 3, 19, 4, 2, ruby)
+        box (right + 8, 19, 4, 2, glass)
+        box (right + 13, 19, 4, 2, butter)
+        box (right + 18, 19, 4, 2, leaves)
+        shelf (right, -32, a)
+        bench (left, -27, 22, 10)
+        book (left + 5, -21)
+        stool (left + 11, -33, glass)
+        soft (left + 8, 2, 10, 8, flax)
+        dot (left + 10, 7, ruby)
+        dot (left + 13, 8, glass)
+        dot (left + 15, 6, leaves)
+        box (left + 10, 3, 2, 2, oak)
+    elsif kind = 4 then
+        shelf (-47, 10, a)
+        shelf (21, 10, a + 3)
+        shelf (left, -31, a + 5)
+        bench (right, -27, 25, 14)
+        book (right + 3, -19)
+        readingLight (right + 19, -19)
+        stool (right + 9, -34, ruby)
+    elsif kind = 5 then
+        fireplace (right, 14)
+        meal (left, 11)
+        meal (left, -25)
+        if a div 3 mod 2 = 0 then
+            meal (right, -25)
+        else
+            barrel (right + 5, -29)
+            barrel (right + 18, -26)
+        end if
+    elsif kind = 6 then
+        pottery (left, right, a)
+    elsif kind = 7 then
+        florist (left, right, a)
+    elsif kind = 8 then
+        sailLoft (left, right, a)
+    elsif kind = 9 then
+        observatory (left, right, a)
+    elsif kind = 10 then
+        musicRoom (left, right)
+    else
+        teaHouse (left, right, a)
+    end if
+    if kind = 1 or kind = 2 then
+        pot (-43, -34)
+        pot (43, -34)
+    end if
+    pitch := 2
+    dx := 0
+    dy := 0
+end room

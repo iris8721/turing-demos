@@ -1,0 +1,424 @@
+const plaster := dye (255, 232, 184)
+const plasterShade := dye (222, 181, 134)
+const plasterDark := dye (183, 134, 100)
+const brick := dye (150, 65, 52)
+const clay := dye (202, 87, 57)
+const terra := dye (232, 123, 71)
+const blush := dye (248, 159, 91)
+const ridge := dye (253, 185, 117)
+const chestnut := dye (112, 62, 52)
+const roofDark := dye (67, 77, 83)
+const roofMid := dye (77, 106, 114)
+const roofLight := dye (100, 143, 146)
+const copper := dye (142, 177, 164)
+const glass := dye (76, 137, 144)
+const pool := dye (142, 203, 183)
+const shutter := dye (43, 98, 98)
+const linen := dye (255, 241, 204)
+
+function trade (a : int) : int
+    result a div 79 mod 12
+end trade
+
+procedure windowPane (x, y : int)
+    box (x - 1, y, 5, 4, shutter)
+    box (x, y, 3, 5, ink)
+    box (x, y + 1, 2, 3, glass)
+    box (x, y + 2, 1, 2, pool)
+    box (x - 1, y, 5, 1, plasterShade)
+end windowPane
+
+procedure tiledRoof (x, y, w, a : int, blueRoof : boolean)
+    var edge := chestnut
+    var dim := brick
+    var base := clay
+    var lit := terra
+    var glint := blush
+    var cap := ridge
+    if blueRoof then
+        edge := ink
+        dim := roofDark
+        base := roofMid
+        lit := roofLight
+        glint := copper
+        cap := surf
+    end if
+    const hip := a mod 3 not= 0
+    const left := x - w
+    const span := 2 * w
+    box (left - 1, y - 1, span + 2, 2, edge)
+    for k : 0 .. 10
+        var inset := 0
+        if hip then
+            inset := abs (k - 6) div 2
+        end if
+        const u := left + inset
+        const width := span - 2 * inset
+        box (u - 1, y + k, width + 2, 1, edge)
+        if k >= 7 then
+            box (u, y + k, width, 1, base)
+            box (u, y + k, 2, 1, lit)
+        else
+            box (u, y + k, width, 1, lit)
+            box (u, y + k, 1, 1, glint)
+        end if
+        if hip then
+            box (left, y + k, inset + 1, 1, glint)
+            box (left + span - inset - 1, y + k, inset + 1, 1, dim)
+        end if
+        if k = 2 or k = 5 or k = 9 then
+            for j : 0 .. width div 4 - 1
+                const s := u + j * 4 + (k + a) mod 2
+                if k = 9 then
+                    box (s, y + k, 3, 1, dim)
+                else
+                    box (s, y + k, 3, 1, base)
+                    dot (s + 1, y + k - 1, glint)
+                end if
+            end for
+        end if
+    end for
+    box (left, y + 11, span, 1, edge)
+    box (left + 1, y + 7, span - 2, 1, dim)
+    box (left + 1, y + 8, span - 2, 1, cap)
+    if a mod 4 = 0 then
+        box (x - 3, y + 1, 6, 5, edge)
+        box (x - 2, y + 1, 4, 5, plaster)
+        box (x - 1, y + 2, 2, 3, ink)
+        box (x - 3, y + 6, 6, 1, dim)
+        box (x - 2, y + 7, 4, 1, lit)
+    else
+        const u := x - w + 3 + a mod 5
+        box (u, y + 6, 4, 7, edge)
+        box (u, y + 7, 3, 6, plasterShade)
+        box (u, y + 7, 1, 6, plaster)
+        box (u - 1, y + 12, 5, 2, edge)
+        box (u - 1, y + 13, 4, 1, base)
+    end if
+end tiledRoof
+
+procedure gable (x, y, w : int)
+    for k : 0 .. w
+        box (x - w + k, y + k, 2 * (w - k) + 1, 1, plaster)
+        box (x - w + k - 2, y + k + 1, 2, 1, chestnut)
+        box (x - w + k - 2, y + k + 2, 3, 1, clay)
+        box (x - w + k - 2, y + k + 3, 2, 1, blush)
+        box (x + w - k, y + k + 1, 3, 1, brick)
+        box (x + w - k, y + k + 2, 3, 1, clay)
+    end for
+    box (x - w, y, w * 2 + 1, 1, chestnut)
+    windowPane (x - 1, y + 1)
+end gable
+
+function roofHit (u, v, a : int) : boolean
+    const kind := trade (a)
+    const h := v - 2 * (a div 11 mod 3 + a div 41 mod 3 - 1)
+    if kind = 4 then
+        result abs (u) <= 14 and h < 52
+    elsif kind = 9 then
+        if a div 13 mod 2 = 0 then
+            result u >= -2 and u < 24 and h < 40
+        end if
+        result u >= -22 and u < 6 and h < 40
+    elsif kind = 6 then
+        result abs (u - 14 * (2 * (a mod 2) - 1)) < 9 and h < 38
+    elsif kind = 10 or kind = 11 then
+        result abs (u) < 15 and h < 36
+    end if
+    result false
+end roofHit
+
+procedure tower (x, y : int)
+    box (x - 6, y, 12, 18, chestnut)
+    box (x - 5, y, 10, 18, plaster)
+    box (x + 3, y, 2, 18, plasterDark)
+    box (x - 6, y + 3, 12, 2, plasterShade)
+    soft (x - 4, y + 6, 8, 8, brick)
+    soft (x - 3, y + 7, 6, 6, sail)
+    box (x - 1, y + 9, 1, 3, ink)
+    box (x - 1, y + 9, 3, 1, ink)
+    box (x - 7, y + 15, 14, 2, chestnut)
+    for k : 0 .. 6
+        box (x - 7 + k, y + 17 + k, 14 - k * 2, 1, roofDark)
+        box (x - 7 + k, y + 17 + k, 7 - k, 1, roofLight)
+    end for
+    box (x - 1, y + 24, 1, 4, chestnut)
+    box (x, y + 26, 5, 2, vermilion)
+    dot (x + 5, y + 27, vermilion)
+end tower
+
+procedure doorstep (x, y, facing : int)
+    if facing = south then
+        box (x - 3, y - 26, 6, 18, path)
+        box (x - 2, y - 25, 4, 15, paving)
+    elsif facing = north then
+        box (x - 3, y + 8, 6, 18, path)
+        box (x - 2, y + 11, 4, 14, paving)
+    elsif facing = west then
+        box (x - 26, y - 3, 18, 6, path)
+        box (x - 25, y - 2, 17, 4, paving)
+    else
+        box (x + 8, y - 3, 18, 6, path)
+        box (x + 8, y - 2, 17, 4, paving)
+    end if
+end doorstep
+
+procedure glasshouse (x, y, w : int)
+    box (x - w - 1, y, 2 * w + 2, 11, ink)
+    for k : 0 .. 5
+        const inset := k * (w - 1) div 5
+        box (x - w - 2 + inset, y + 11 + k, 2 * w + 4 - 2 * inset, 1, shutter)
+        box (x - w - 1 + inset, y + 11 + k, 2 * w + 2 - 2 * inset, 1, pool)
+    end for
+    for j : -2 .. 2
+        const u := x + j * 4
+        box (u - 1, y + 2, 3, 9, glass)
+        box (u - 1, y + 6, 3, 4, pool)
+        box (u - 1, y + 8, 1, 2, surf)
+        box (u - 1, y + 2, 2, 2 + abs (j), laurel)
+        box (u + 1, y + 4, 1, 2, lime)
+        dot (u, y + 3 + abs (j), petals)
+        box (u, y + 12, 1, 5 - abs (j) * 2, sail)
+    end for
+    box (x - w - 2, y + 10, w * 2 + 4, 1, shutter)
+    box (x - w - 2, y + 11, w * 2 + 4, 1, linen)
+    box (x - w, y + 1, w * 2, 1, copper)
+    box (x - 3, y, 7, 8, shutter)
+    box (x - 2, y, 5, 7, roofMid)
+    box (x - 1, y + 3, 3, 3, pool)
+    dot (x + 1, y + 1, butter)
+end glasshouse
+
+procedure dome (x, y, a : int)
+    box (x - 12, y - 1, 24, 3, ink)
+    box (x - 12, y, 24, 1, honey)
+    for k : 0 .. 9
+        const w := 10 - k * k div 12
+        box (x - w - 1, y + k + 2, 2 * w + 2, 1, ink)
+        box (x - w, y + k + 2, 2 * w, 1, roofMid)
+        box (x - w, y + k + 2, w - 1, 1, roofLight)
+        box (x - w + 1, y + k + 2, 2, 1, copper)
+        dot (x - w div 2, y + k + 2, surf)
+    end for
+    box (x - 1, y + 2, 4, 11, ink)
+    box (x - 1, y + 2, 1, 11, copper)
+    const side := 1 - 2 * (a div 13 mod 2)
+    for k : 0 .. 8
+        const u := x + side * k
+        box (u, y + 8 + k, 3, 3, chestnut)
+        box (u, y + 9 + k, 2, 2, honey)
+        dot (u, y + 10 + k, butter)
+    end for
+    box (x + 7 * side, y + 18, 3, 2, ink)
+    box (x + 9 * side, y + 16, 3, 2, ink)
+    box (x + 9 * side, y + 18, 2, 2, pool)
+end dome
+
+procedure upturnedRoof (x, y, w : int)
+    for k : 0 .. 5
+        const half := w - k
+        box (x - half, y + k, 2 * half, 1, ink)
+        box (x - half + 1, y + k, 2 * half - 2, 1, shutter)
+        if k mod 2 = 1 then
+            box (x - half + 1, y + k, 2 * half - 2, 1, glass)
+        end if
+    end for
+    for j : 0 .. 1
+        const u := x - w + j * (2 * w - 3)
+        box (u, y + 1, 3, 2, ink)
+        box (u + 2 * j, y + 3, 1, 1, butter)
+    end for
+    box (x - w, y, 2 * w, 1, ink)
+    box (x - w + 2, y + 1, 2 * w - 4, 1, copper)
+    box (x - w + 4, y + 6, w * 2 - 8, 1, honey)
+end upturnedRoof
+
+procedure playhouse (x, y, w, a : int)
+    var trim := brick
+    var highlight := terra
+    if a div 31 mod 2 = 1 then
+        trim := shutter
+        highlight := roofLight
+    end if
+    box (x - w - 1, y - 1, 2 * w + 2, 9, chestnut)
+    box (x - w, y, 2 * w, 7, trim)
+    for j : -1 .. 1
+        box (x + 6 * j - 2, y + 1, 4, 4, highlight)
+        box (x + 6 * j - 1, y + 2, 2, 4, linen)
+    end for
+    box (x - w - 2, y + 6, 2 * w + 4, 2, chestnut)
+    box (x - w - 2, y + 7, 2 * w + 4, 1, ridge)
+    if trim = brick then
+        box (x - 6, y + 8, 12, 3, trim)
+        box (x - 7, y + 10, 14, 1, blush)
+        box (x - 4, y + 11, 8, 2, chestnut)
+    else
+        for k : 0 .. 4
+            box (x - 10 + 2 * k, y + 8 + k, 20 - 4 * k, 1, ink)
+            box (x - 9 + 2 * k, y + 8 + k, 18 - 4 * k, 1, highlight)
+        end for
+        box (x - 1, y + 9, 2, 2, butter)
+    end if
+    box (x - 1, y + 12, 1, 5, ink)
+    box (x, y + 15, 6, 3, vermilion)
+    box (x, y + 17, 5, 1, blush)
+    box (x - w - 2, y - 3, w * 2 + 4, 4, trim)
+    box (x - w - 2, y, w * 2 + 4, 1, highlight)
+    for j : -3 .. 3
+        box (x + 3 * j - 1, y - 2, 2, 1, butter)
+    end for
+end playhouse
+
+procedure kilnStack (x, y : int)
+    box (x - 4, y, 8, 7, chestnut)
+    box (x - 3, y + 6, 6, 8, chestnut)
+    box (x - 2, y + 1, 4, 13, clay)
+    box (x - 3, y + 1, 1, 6, terra)
+    for j : 1 .. 4
+        box (x - 2, y + j * 3 - 1, 4, 1, brick)
+        dot (x - 2 + j mod 2, y + j * 3, blush)
+    end for
+    box (x - 4, y + 13, 8, 2, chestnut)
+    box (x - 3, y + 14, 6, 1, terra)
+end kilnStack
+
+procedure house (x, y, facing, a : int)
+    const w := 9 + a div 7 mod 3
+    const height := 9 + a div 11 mod 3
+    const v := y - 10 + a div 41 mod 3
+    const eave := v + height
+    const kind := trade (a)
+    const shop := kind = 1 or kind = 2
+    var wall := plaster
+    var shadow := plasterShade
+    if kind = 3 or kind = 8 or kind = 9 then
+        wall := surf
+        shadow := copper
+    elsif kind = 6 or kind = 10 then
+        wall := ridge
+        shadow := terra
+    elsif kind = 4 or kind = 11 then
+        wall := linen
+        shadow := sailShade
+    end if
+    soft (x - w + 2, v - 2, 2 * w + 2, 16, moss)
+    if facing = west then
+        box (x - w - 1, y - 2, 3, 5, wood)
+    elsif facing = east then
+        box (x + w - 2, y - 2, 3, 5, wood)
+    end if
+    box (x - w, v, 2 * w, height, chestnut)
+    box (x - w + 1, v + 1, 2 * w - 2, height - 1, wall)
+    box (x + w - 3, v + 1, 2, height - 1, plasterDark)
+    box (x - w + 1, eave - 3, 2 * w - 2, 2, shadow)
+    windowPane (x - w + 3, v + 2)
+    windowPane (x + w - 6, v + 2)
+    if facing = south or shop or kind >= 4 then
+        box (x - 2, v, 5, 6, chestnut)
+        box (x - 1, v, 3, 5, oak)
+        box (x - 1, v + 3, 3, 2, ink)
+        dot (x + 1, v + 1, butter)
+        box (x - 3, v - 1, 7, 1, stone)
+    else
+        windowPane (x - 1, v + 2)
+    end if
+    if kind = 4 then
+        tiledRoof (x, eave, w + 1, a, a mod 2 = 0)
+        tower (x, eave - 2)
+    elsif kind = 5 then
+        gable (x, eave - 1, w)
+        for side : 0 .. 1
+            const u := x - w + side * (w * 2 - 2)
+            box (u, v, 2, height, wood)
+            box (u + 2 - side * 4, eave, 1, 4, wood)
+        end for
+        box (x - 5, eave + 2, 1, 3, wood)
+        box (x + 5, eave + 2, 1, 3, wood)
+        box (x + w - 2, eave - 2, 5, 1, ink)
+        box (x + w - 1, eave - 7, 4, 5, chestnut)
+        box (x + w, eave - 6, 2, 3, butter)
+    elsif kind = 6 then
+        tiledRoof (x, eave, w + 1, a, a div 31 mod 2 = 1)
+        kilnStack (x - 7 + 14 * (a mod 2), eave + 4)
+        soft (x + 4, v, 5, 5, brick)
+        box (x + 4, v + 3, 3, 2, terra)
+        box (x + 5, v + 5, 3, 1, clay)
+    elsif kind = 7 then
+        glasshouse (x, v, w)
+        flowers (x - 7, v, petals)
+        flowers (x + 7, v, butter)
+    elsif kind = 8 then
+        gable (x - 5, eave - 1, 5)
+        gable (x + 5, eave - 1, 5)
+        box (x - 4, v, 8, height - 1, roofDark)
+        for j : 0 .. 3
+            box (x - 4 + j * 2, v + 1, 1, height - 2, roofLight)
+        end for
+        for j : 1 .. 5
+            box (x - 3 + j, v + 1 + j, 6 - j, 1, sail)
+        end for
+    elsif kind = 9 then
+        dome (x, eave, a)
+    elsif kind = 10 then
+        playhouse (x, eave, w, a)
+    elsif kind = 11 then
+        upturnedRoof (x, eave - 1, w + 2)
+        box (x - 5, eave + 6, 10, 3, brick)
+        box (x - 3, eave + 6, 6, 2, ridge)
+        upturnedRoof (x, eave + 8, 9)
+        box (x - 1, eave + 15, 2, 2, butter)
+        for j : 0 .. 1
+            const u := x - 8 + j * 13
+            box (u + 1, eave - 8, 1, 7, ink)
+            box (u, eave - 6, 3, 4, vermilion)
+            box (u, eave - 5, 1, 2, blush)
+        end for
+    else
+        tiledRoof (x, eave, w + 1, a, kind = 3 or (kind = 0 and a mod 5 = 0))
+        if kind = 3 then
+            const u := x + 1 + a mod 3
+            box (u, eave + 1, 6, 6, ink)
+            box (u + 1, eave + 2, 4, 4, pool)
+            box (u + 1, eave + 4, 4, 1, surf)
+            box (u + 2, eave + 2, 1, 4, surf)
+        elsif kind = 0 then
+            for j : 0 .. 1
+                const u := x - w + 2 + j * (2 * w - 9)
+                box (u, v + 1, 5, 2, laurel)
+                dot (u + 1, v + 2, petals)
+                dot (u + 3, v + 3, sail)
+            end for
+        end if
+    end if
+    if shop then
+        var stripe := vermilion
+        if kind = 2 then
+            stripe := shutter
+            box (x + 4, v, 6, 3, wood)
+            box (x + 4, v + 2, 6, 1, oak)
+            box (x + 5, v + 3, 2, 2, melon)
+            dot (x + 8, v + 3, butter)
+        end if
+        box (x - 7, v + 3, 14, 4, wood)
+        for j : 0 .. 6
+            const u := x - 7 + j * 2
+            if j mod 2 = 0 then
+                box (u, v + 4, 2, 3, stripe)
+                box (u, v + 3, 2, 1, chestnut)
+            else
+                box (u, v + 4, 2, 3, linen)
+                box (u, v + 3, 2, 1, plasterShade)
+            end if
+        end for
+    end if
+    if facing not= west and w = 9 then
+        cypress (x - 12, v - 2, 13)
+    else
+        flowers (x - 9, v - 2, petals)
+    end if
+    if a mod 2 = 1 then
+        flowers (x + 7, v - 2, sail)
+    else
+        shrub (x + 9, v - 1, 3)
+    end if
+end house

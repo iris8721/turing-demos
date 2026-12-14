@@ -1,0 +1,207 @@
+const pine := dye (40, 87, 71)
+const laurel := dye (57, 111, 73)
+const leaves := dye (84, 139, 71)
+const lime := dye (135, 170, 69)
+const tips := dye (195, 203, 85)
+const path := dye (223, 182, 122)
+const paving := dye (242, 209, 153)
+const chalk := dye (255, 228, 175)
+const kerb := dye (172, 139, 92)
+const stone := dye (180, 161, 130)
+const marble := dye (243, 229, 195)
+const slate := dye (86, 97, 95)
+const melon := dye (246, 134, 74)
+const petals := dye (238, 100, 83)
+
+procedure shrub (x, y, r : int)
+    soft (x - r, y - 2, 2 * r + 2, 4, moss)
+    soft (x - r, y - 1, 2 * r + 1, r + 2, pine)
+    soft (x - r, y, 2 * r, r + 1, leaves)
+    box (x - r + 1, y + r, r, 1, lime)
+    dot (x - r + 1, y + r - 1, tips)
+end shrub
+
+procedure flowers (x, y, c : int)
+    shrub (x, y, 3)
+    dot (x - 2, y + 1, c)
+    box (x, y + 2, 2, 1, c)
+    dot (x + 2, y, c)
+end flowers
+
+procedure cypress (x, y, h : int)
+    soft (x - 2, y - 1, 8, 5, moss)
+    box (x, y, 2, 6, wood)
+    soft (x - 2, y + 3, 6, h - 6, pine)
+    box (x - 1, y + 6, 4, h - 4, pine)
+    box (x, y + 8, 2, h - 4, pine)
+    box (x - 1, y + 5, 2, h - 3, laurel)
+    box (x, y + h - 3, 1, 7, leaves)
+    box (x - 2, y + 7, 1, h - 11, leaves)
+    box (x - 1, y + h - 4, 1, 4, lime)
+    dot (x - 1, y + 6, lime)
+end cypress
+
+procedure orangeTree (x, y, a : int)
+    soft (x - 4, y - 2, 13, 6, moss)
+    soft (x - 3, y - 1, 8, 4, shade)
+    box (x - 1, y, 3, 8, wood)
+    box (x - 1, y + 1, 1, 5, oak)
+    soft (x - 5, y + 4, 11, 10, pine)
+    soft (x - 7, y + 6, 14, 6, pine)
+    soft (x - 6, y + 6, 12, 8, laurel)
+    soft (x - 5, y + 10, 9, 6, leaves)
+    soft (x - 7, y + 8, 7, 5, leaves)
+    soft (x - 3, y + 8, 6, 5, lime)
+    soft (x - 4, y + 13, 7, 4, lime)
+    box (x - 3, y + 16, 3, 1, tips)
+    box (x - 6, y + 12, 4, 1, lime)
+    box (x - 4, y + 10, 2, 1, tips)
+    box (x + 3, y + 7, 2, 1, leaves)
+    if a mod 2 = 0 then
+        box (x - 5, y + 8, 2, 2, melon)
+        dot (x - 5, y + 9, butter)
+        box (x + 2, y + 11, 2, 2, melon)
+        dot (x + 2, y + 12, butter)
+        dot (x, y + 6, butter)
+    end if
+end orangeTree
+
+procedure fountain (x, y : int)
+    soft (x - 5, y - 5, 12, 10, kerb)
+    soft (x - 6, y - 4, 12, 9, slate)
+    soft (x - 6, y - 3, 12, 9, marble)
+    soft (x - 5, y - 2, 10, 7, water)
+    soft (x - 4, y - 2, 8, 5, tide)
+    box (x - 2, y - 1, 4, 2, slate)
+    box (x - 1, y, 2, 6, marble)
+    box (x - 3, y + 4, 6, 2, stone)
+    box (x - 3, y + 6, 6, 1, sail)
+    box (x - 1, y + 7, 2, 3, surf)
+    box (x - 3, y + 1, 1, 5, surf)
+    box (x + 2, y + 2, 1, 4, surf)
+    dot (x - 2, y + 9, sail)
+end fountain
+
+procedure orchard (x, y, a : int)
+    if a mod 7 = 0 then
+        for row : 0 .. 2
+            const v := y + row * 6 - 10
+            box (x - 9, v, 16, 4, oak)
+            box (x - 9, v + 3, 16, 1, wood)
+            for col : 0 .. 4
+                const u := x + col * 3 - 8
+                box (u, v + 1, 2, 2, leaves)
+                dot (u, v + 3, tips)
+                dot (u + 1, v + 2, lime)
+            end for
+        end for
+        cypress (x + 10, y - 6, 15)
+        flowers (x - 8, y + 8, sail)
+    else
+        if a mod 3 = 0 then
+            cypress (x - 10, y - 2, 13)
+            cypress (x - 5, y - 4, 15)
+        else
+            orangeTree (x - 6, y - 2, a)
+        end if
+        orangeTree (x + 6, y - 8, a div 7)
+        if a mod 3 = 1 then
+            orangeTree (x - 6, y - 13, a div 13)
+        else
+            flowers (x - 6, y - 10, petals)
+        end if
+        flowers (x + 2, y - 12, sail)
+    end if
+end orchard
+
+procedure pavingLayer (x, y, t, r, c : int)
+    const side := 2 * r
+    box (x - r, y - r, side, side, c)
+    if link (t, east) then
+        box (x, y - r, 15, side, c)
+    end if
+    if link (t, north) then
+        box (x - r, y, side, 15, c)
+    end if
+    if link (t, west) then
+        box (x - 15, y - r, 15, side, c)
+    end if
+    if link (t, south) then
+        box (x - r, y - 15, side, 15, c)
+    end if
+end pavingLayer
+
+procedure lamp (x, y : int)
+    box (x - 1, y - 1, 4, 1, moss)
+    box (x, y, 1, 9, ink)
+    box (x - 1, y + 7, 3, 5, ink)
+    box (x, y + 8, 1, 3, butter)
+    box (x - 2, y + 11, 5, 1, ink)
+    dot (x, y + 12, ink)
+end lamp
+
+procedure street (i, x, y, t, a : int)
+    const square := i = centre or t = 1 or t = 2 or t = 4 or t = 8
+    const westDoor := tile (i - 1) = 15 + east
+    const eastDoor := tile (i + 1) = 15 + west
+    if square then
+        soft (x - 10, y - 10, 20, 20, kerb)
+        soft (x - 9, y - 9, 18, 18, paving)
+    end if
+    pavingLayer (x, y, t, 6, kerb)
+    pavingLayer (x, y, t, 5, path)
+    pavingLayer (x, y, t, 4, paving)
+    for d : 1 .. 4
+        if link (t, d) then
+            for k : 0 .. 3
+                const z := (a div (k + d) + k * 13) mod 8 - 4
+                const dist := k * 3 + 3
+                var u, v : int
+                if d = east or d = west then
+                    u := x + delta (d) * dist
+                    v := y + z
+                else
+                    u := x + z
+                    v := y + delta (d) div stride * dist
+                end if
+                if k mod 2 = 0 then
+                    box (u, v, 2, 1, path)
+                else
+                    box (u, v, 3, 1, chalk)
+                end if
+            end for
+        end if
+    end for
+    if i = centre then
+        fountain (x, y)
+    elsif square then
+        if a mod 3 = 0 then
+            fountain (x, y)
+        else
+            soft (x - 4, y - 4, 9, 8, stone)
+            soft (x - 4, y - 3, 8, 7, sail)
+            soft (x - 3, y - 2, 6, 5, grassDark)
+            orangeTree (x, y - 1, a)
+        end if
+    else
+        if a mod 4 = 0 and not westDoor then
+            cypress (x - 11, y - 3, 13)
+        elsif a mod 4 = 1 then
+            shrub (x - 11, y + 9, 3)
+        elsif a mod 4 = 2 then
+            lamp (x - 9, y + 4)
+        end if
+        if a mod 7 = 1 and not eastDoor then
+            orangeTree (x + 9, y - 13, a)
+        elsif a mod 7 < 4 then
+            flowers (x + 10, y - 12, sail)
+        elsif a mod 7 = 4 and not eastDoor then
+            lamp (x + 8, y - 10)
+        end if
+        if a mod 3 = 0 then
+            flowers (x - 11, y - 11, petals)
+        elsif a mod 3 = 1 then
+            shrub (x + 10, y + 9, 4)
+        end if
+    end if
+end street

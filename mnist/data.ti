@@ -1,0 +1,129 @@
+const csvName := "mnist_train.csv"
+const imageLimit := 1000
+var images : flexible array 1 .. 0 of Digit
+var labels : flexible array 1 .. 0 of int
+new labels, max (imageLimit, demoSize)
+var imageCount := 0
+
+type Digest : record
+    a, b : int
+end record
+var dataset : Digest
+
+procedure updateDigest (var hash : Digest, data : array 1 .. * of nat1, count : int)
+    var a := hash.a
+    var b := hash.b
+    for i : 1 .. count
+        const x := data (i)
+        a := (a * 257 + x) mod 8355961
+        b := (b * 263 + x) mod 8165329
+    end for
+    hash.a := a
+    hash.b := b
+end updateDigest
+
+% The viewer keeps a prefix in memory. Training streams all pixels to fixed-size records.
+procedure loadCSV (path : string, cache : int)
+    const chunk := 32768
+    var data : array 1 .. chunk + 1 of nat1
+    var f, status, remaining : int
+    open : f, path, read, seek
+    if f <= 0 then
+        fail ("Could not open " + path)
+    end if
+    seek : f, *
+    tell : f, remaining
+    seek : f, 0
+    imageCount := 0
+    dataset.a := 1
+    dataset.b := 1
+    if cache = 0 then
+        new images, imageLimit
+    end if
+    var image : Digit
+    var field, number, digits := 0
+    var line := 1
+    var carriage := false
+    loop
+        exit when remaining = 0
+        var count := min (chunk, remaining)
+        read : f : status, data : count
+        if status not= 0 then
+            fail ("Could not read " + path)
+        end if
+        remaining -= count
+        if remaining = 0 and data (count) not= 10 then
+            count += 1
+            data (count) := 10
+        end if
+        if carriage and data (1) not= 10 then
+            fail ("Invalid line ending on line " + intstr (line))
+        end if
+        carriage := data (count) = 13
+        var first := 1
+        if line = 1 and (data (1) = 108 or data (1) = 76) then
+            loop
+                exit when first > count or data (first) = 10
+                first += 1
+            end loop
+            first += 1
+            line += 1
+        end if
+        for i : first .. count
+            const c := data (i)
+            if c >= 48 and c <= 57 then
+                number := number * 10 + c - 48
+                digits += 1
+                if digits > 3 then
+                    fail ("Invalid MNIST value on line " + intstr (line))
+                end if
+            elsif c = 44 or c = 10 then
+                if number > 255 or field = 0 and number > 9 then
+                    fail ("Invalid MNIST value on line " + intstr (line))
+                end if
+                if digits = 0 or (c = 10) not= (field = pixels) then
+                    fail ("Expected a label and 784 pixels on line " + intstr (line))
+                end if
+                if field = 0 then
+                    if imageCount = upper (labels) then
+                        new labels, imageCount * 2
+                    end if
+                    labels (imageCount + 1) := number
+                else
+                    image (field) := number
+                end if
+                field += 1
+                digits := 0
+                number := 0
+                if c = 10 then
+                    imageCount += 1
+                    if cache = 0 then
+                        images (imageCount) := image
+                        exit when imageCount = imageLimit
+                    else
+                        const target := labels (imageCount)
+                        dataset.a := (dataset.a * 257 + target) mod 8355961
+                        dataset.b := (dataset.b * 263 + target) mod 8165329
+                        updateDigest (dataset, image, pixels)
+                        write : cache : status, image
+                        if status not= 0 then
+                            fail ("Cannot write training pixels.")
+                        end if
+                    end if
+                    field := 0
+                    line += 1
+                end if
+            elsif c not= 13 or i < count and data (i + 1) not= 10 then
+                fail ("Invalid CSV character on line " + intstr (line))
+            end if
+        end for
+        exit when cache = 0 and imageCount = imageLimit
+    end loop
+    close : f
+    if imageCount = 0 then
+        fail ("No MNIST images in " + path)
+    end if
+    if cache = 0 then
+        new images, imageCount
+    end if
+end loadCSV

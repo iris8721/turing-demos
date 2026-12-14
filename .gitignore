@@ -1,0 +1,6 @@
+*.exe
+*.wasm
+triangles/triangles-*.png
+triangles/triangles-*.svg
+triangles/triangles-*.tri
+triangles/triangles-*.part

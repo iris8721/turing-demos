@@ -1,0 +1,287 @@
+const midnight := dye (45, 62, 89)
+const indigo := dye (65, 87, 119)
+const jade := dye (85, 151, 119)
+const gold := dye (246, 181, 68)
+const peony := dye (239, 148, 151)
+
+procedure stool (x, y, c : int)
+    soft (x - 4, y - 2, 11, 5, seam)
+    box (x - 4, y, 2, 5, walnut)
+    box (x + 2, y, 2, 5, walnut)
+    soft (x - 5, y + 2, 10, 7, walnut)
+    soft (x - 4, y + 4, 8, 5, c)
+    box (x - 2, y + 8, 4, 1, flax)
+end stool
+
+procedure readingLight (x, y : int)
+    box (x - 3, y, 7, 2, walnut)
+    box (x - 2, y + 1, 5, 2, gold)
+    box (x - 1, y + 2, 2, 7, walnut)
+    box (x - 1, y + 3, 1, 6, butter)
+    soft (x - 4, y + 7, 9, 6, shutter)
+    soft (x - 4, y + 9, 8, 4, jade)
+    box (x - 3, y + 7, 7, 1, linen)
+    box (x - 2, y + 12, 3, 1, surf)
+end readingLight
+
+procedure vessel (x, y, a : int)
+    var glaze := terra
+    var rim := brick
+    var shine := blush
+    if a mod 3 = 0 then
+        glaze := pool
+        rim := shutter
+        shine := surf
+    elsif a mod 3 = 1 then
+        glaze := sail
+        rim := indigo
+        shine := sailShade
+    end if
+    const h := 6 + a mod 4
+    soft (x - 4, y, 9, h, rim)
+    soft (x - 3, y + 1, 6, h - 1, glaze)
+    box (x - 2, y + 2, 1, h - 3, shine)
+    box (x - 3, y + 3, 7, 1, rim)
+    dot (x - 2, y + 4, sail)
+    dot (x, y + 4, sail)
+    dot (x + 2, y + 4, sail)
+    box (x - 2, y + h - 1, 5, 3, glaze)
+    box (x - 3, y + h + 1, 7, 2, rim)
+    box (x - 2, y + h + 2, 4, 1, shine)
+end vessel
+
+procedure ceramics (x, y, a : int)
+    bench (x, y, 26, 9)
+    vessel (x + 5, y + 6, a)
+    vessel (x + 14, y + 9, a + 1)
+    vessel (x + 21, y + 5, a + 2)
+end ceramics
+
+procedure pottery (l, r, a : int)
+    fireplace (l, 13)
+    box (l + 2, 29, 20, 2, ink)
+    box (l + 4, 29, 16, 1, stone)
+    ceramics (r, 10, a)
+    ceramics (l, -31, a + 2)
+    const u := r + 12
+    stool (u, -31, oak)
+    soft (u - 10, -20, 21, 13, walnut)
+    soft (u - 9, -17, 19, 12, roofDark)
+    soft (u - 8, -16, 17, 10, stone)
+    soft (u - 6, -15, 13, 8, sailShade)
+    soft (u - 5, -14, 11, 6, stone)
+    vessel (u, -13, 5)
+    box (u - 9, -13, 8, 1, walnut)
+    box (u - 10, -14, 4, 3, honey)
+end pottery
+
+procedure bouquet (x, y, a : int)
+    pot (x, y)
+    for j : 0 .. 4
+        const u := x - 6 + 3 * j
+        const v := y + 11 + (a + 3 * j) mod 5
+        var bloom := peony
+        if (j + a) mod 3 = 0 then
+            bloom := linen
+        elsif (j + a) mod 3 = 1 then
+            bloom := rose
+        end if
+        box (u, y + 9, 1, v - y - 8, laurel)
+        soft (u - 2, v - 1, 5, 4, bloom)
+        dot (u, v + 1, butter)
+    end for
+end bouquet
+
+procedure florist (l, r, a : int)
+    for side : 0 .. 1
+        const u := side * 65 - 45
+        bench (u, 9, 25, 10)
+        bouquet (u + 5, 16, a + side)
+        bouquet (u + 19, 14, a + 3 + side)
+        const hang := -40 + side * 80
+        box (hang, 34, 1, 10, ink)
+        soft (hang - 5, 31, 11, 5, wood)
+        box (hang - 5, 35, 11, 1, honey)
+        for j : -2 .. 2
+            const v := 28 + (a + side + j * j) mod 6
+            box (hang + 2 * j, v, 2, 37 - v, laurel)
+            box (hang + 2 * j, v + 1, 1, 3, lime)
+        end for
+    end for
+    bouquet (l + 5, -30, a + 2)
+    bouquet (l + 19, -29, a + 4)
+    bench (r - 1, -30, 26, 13)
+    book (r + 10, -22)
+    vessel (r + 4, -23, a)
+    stool (r + 12, -35, jade)
+end florist
+
+procedure barrel (x, y : int)
+    box (x - 5, y, 10, 16, walnut)
+    box (x - 6, y + 3, 12, 10, wood)
+    for j : 0 .. 2
+        box (x - 4 + 3 * j, y + 1, 2, 13, oak)
+    end for
+    for j : 0 .. 1
+        box (x - 6, y + 3 + 7 * j, 12, 2, ink)
+        box (x - 5, y + 4 + 7 * j, 8, 1, roofLight)
+    end for
+    soft (x - 5, y + 12, 10, 5, walnut)
+    box (x - 4, y + 14, 8, 2, honey)
+    dot (x + 1, y + 15, wood)
+end barrel
+
+procedure sailLoft (l, r, a : int)
+    box (l - 1, 6, 30, 2, walnut)
+    box (l + 19, 6, 2, 30, wood)
+    for j : 0 .. 21
+        const u := l + 1 + j * 3 div 4
+        box (u, 10 + j, l + 19 - u, 1, sail)
+        box (u, 10 + j, 1, 1, sailShade)
+        if j = 2 or j = 4 or j = 13 then
+            box (u, 10 + j, l + 19 - u, 1, ruby)
+        end if
+        if j < 17 then
+            box (l + 21, 10 + j, 6 - j div 3, 1, sailShade)
+        end if
+    end for
+    box (l + 21, 32, 7, 3, vermilion)
+    bench (r, 8, 24, 13)
+    for j : 0 .. 2
+        soft (r + 3 + 6 * j, 15, 6, 11, sailShade)
+        soft (r + 3 + 6 * j, 17, 5, 10, sail)
+        box (r + 3 + 6 * j, 21, 6, 2, glass)
+        box (r + 4 + 6 * j, 25, 3, 1, oak)
+    end for
+    barrel (l + 5, -31)
+    barrel (l + 19, -27)
+    bench (r, -30, 25, 12)
+    box (r + 3, -24, 19, 10, linen)
+    soft (r + 4, -23, 8, 7, pool)
+    soft (r + 10, -20, 6, 4, grassDark)
+    for j : 0 .. 4
+        dot (r + 8 + j * 2, -21 + (a + j) mod 3, ruby)
+    end for
+    soft (r + 17, -25, 6, 6, walnut)
+    soft (r + 18, -24, 4, 4, butter)
+    box (r + 19, -23, 1, 3, brick)
+end sailLoft
+
+procedure star (x, y : int)
+    box (x - 1, y, 3, 1, butter)
+    box (x, y - 1, 1, 3, linen)
+end star
+
+procedure observatory (l, r, a : int)
+    box (l, 9, 27, 22, walnut)
+    box (l + 1, 10, 25, 20, gold)
+    box (l + 2, 11, 23, 18, midnight)
+    for j : 0 .. 22
+        dot (l + 3 + (j * 9 + a) mod 21, 12 + (j * 7 + a) mod 16, sky)
+    end for
+    star (l + 6, 16)
+    star (l + 11, 19)
+    star (l + 8, 24)
+    star (l + 19, 15)
+    soft (l + 15, 20, 7, 7, butter)
+    soft (l + 17, 22, 6, 6, midnight)
+    const u := r + 10
+    for j : 0 .. 16
+        box (u - 9 + j div 2, 5 + j, 2, 1, walnut)
+        box (u + 8 - j div 2, 5 + j, 2, 1, walnut)
+    end for
+    box (u, 4, 2, 16, wood)
+    box (u - 6, 10, 14, 1, walnut)
+    soft (u - 3, 16, 8, 7, ink)
+    for j : 0 .. 23
+        const h := 3 + j div 4
+        const v := 14 + j div 2
+        box (u - 10 + j, v, 1, h + 2, walnut)
+        box (u - 10 + j, v + 1, 1, h, honey)
+        box (u - 10 + j, v + h, 1, 1, butter)
+        if j mod 8 < 2 or j >= 21 then
+            box (u - 10 + j, v, 1, h + 2, ink)
+            box (u - 10 + j, v + h, 1, 1, roofLight)
+        end if
+    end for
+    soft (u - 2, 20, 6, 6, walnut)
+    soft (u - 1, 21, 4, 4, gold)
+    shelf (l, -32, a)
+    bench (r, -28, 25, 13)
+    book (r + 3, -20)
+    readingLight (r + 18, -19)
+    stool (r + 10, -34, indigo)
+end observatory
+
+procedure musicRoom (l, r : int)
+    box (l - 1, 10, 30, 20, ink)
+    box (l, 14, 28, 15, walnut)
+    box (l - 2, 28, 32, 2, wood)
+    box (l, 27, 28, 1, gold)
+    box (l, 10, 28, 3, wood)
+    for j : 0 .. 12
+        box (l + 1 + j * 2, 15, 2, 6, sail)
+        dot (l + 1 + j * 2, 15, stone)
+        if j mod 7 not= 2 and j mod 7 not= 6 then
+            box (l + 2 + j * 2, 18, 1, 3, ink)
+        end if
+    end for
+    book (l + 8, 22)
+    stool (l + 14, 1, ruby)
+    for j : 0 .. 16
+        if j mod 2 = 0 then
+            box (r + 4 + j, 26 - j, 1, 2 + j div 2, flax)
+        end if
+        box (r + 3 + j, 26 - j, 3, 4, walnut)
+        box (r + 3 + j, 28 - j, 2, 2, gold)
+        box (r + j + 4, 27 - j div 2, 2, 3, wood)
+        box (r + j + 4, 29 - j div 2, 2, 1, butter)
+    end for
+    box (r + 19, 9, 3, 15, walnut)
+    box (r + 19, 10, 1, 13, gold)
+    box (r + 13, 8, 12, 3, wood)
+    for j : 0 .. 2
+        for k : 0 .. 1
+            stool (l + 4 + 10 * j, -31 + 12 * k, ruby)
+        end for
+    end for
+    bench (r, -26, 24, 12)
+    book (r + 6, -19)
+    readingLight (r + 19, -18)
+end musicRoom
+
+procedure teaTable (x, y, c : int)
+    stool (x, y + 12, c)
+    soft (x - 8, y - 1, 17, 13, walnut)
+    soft (x - 8, y + 2, 17, 12, wood)
+    soft (x - 7, y + 3, 15, 11, oak)
+    box (x - 7, y + 6, 15, 4, honey)
+    for j : 0 .. 1
+        const u := x - 6 + j * 10
+        soft (u, y + 5, 3, 4, sail)
+        dot (u + 1, y + 8, laurel)
+    end for
+    soft (x - 2, y + 8, 6, 5, shutter)
+    box (x - 3, y + 10, 4, 3, jade)
+    box (x - 4, y + 12, 2, 2, jade)
+    box (x - 1, y + 13, 4, 1, surf)
+    dot (x + 1, y + 14, shutter)
+    stool (x, y - 7, c)
+end teaTable
+
+procedure teaHouse (l, r, a : int)
+    for j : 0 .. 2
+        const u := l + 9 * j
+        const v := 9 + j mod 2 * 2
+        box (u, v, 10, 20, walnut)
+        box (u + 1, v + 2, 8, 17, flax)
+        for k : 0 .. 3
+            box (u + 1, v + 3 + k * 4, 8, 3, linen)
+        end for
+        box (u + 4, v + 2, 1, 17, flax)
+    end for
+    bouquet (l + 12, 5, a)
+    teaTable (r + 12, 11, ruby)
+    teaTable (l + 12, -26, jade)
+    teaTable (r + 12, -26, ruby)
+end teaHouse

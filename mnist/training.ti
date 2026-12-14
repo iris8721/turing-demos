@@ -1,0 +1,116 @@
+const batch := 32
+const epochs := 10
+const patienceLimit := 5
+const noScore := 1.0e30
+const pixelFile := checkpoint + ".pixels"
+var cacheFile, trainingRows, validationRows : int
+var order : flexible array 1 .. 0 of int
+
+type Progress : record
+    rows : int
+    source, saved : Digest
+    epoch, completed, validated, stepNo, patience, rng : int
+    rate, trainLoss, validLoss, bestLoss, savedLoss : real
+end record
+var state : Progress
+
+% Park-Miller in two pieces so all intermediate products fit signed 32-bit ints.
+function advance (seed : int) : int
+    const next := 16807 * (seed mod 127773) - 2836 * (seed div 127773)
+    if next > 0 then
+        result next
+    end if
+    result next + 2147483647
+end advance
+
+function randomUnit : real
+    state.rng := advance (state.rng)
+    result state.rng / 2147483647
+end randomUnit
+
+procedure shuffle (count, seed : int)
+    var r := seed
+    for decreasing i : count .. 2
+        r := advance (r)
+        const j := 1 + floor (i * (r / 2147483647))
+        const saved := order (j)
+        order (j) := order (i)
+        order (i) := saved
+    end for
+end shuffle
+
+% Only the training prefix is reshuffled. Neither pass consumes model randomness.
+procedure arrange (epoch : int)
+    for i : 1 .. imageCount
+        order (i) := i
+    end for
+    shuffle (imageCount, 34871)
+    shuffle (trainingRows, 104729 * epoch)
+end arrange
+
+procedure prepareRows (path : string)
+    open : cacheFile, pixelFile, read, write, seek
+    if cacheFile <= 0 then
+        fail ("Cannot create " + pixelFile)
+    end if
+    loadCSV (path, cacheFile)
+    var size : int
+    tell : cacheFile, size
+    if imageCount < 2 or size not= imageCount * pixels then
+        fail ("Training requires at least two complete images.")
+    end if
+    new order, imageCount
+    validationRows := max (1, imageCount div 10)
+    trainingRows := imageCount - validationRows
+end prepareRows
+
+procedure releaseRows
+    close : cacheFile
+    File.Delete (pixelFile)
+    if Error.Last not= 0 then
+        put "Could not remove ", pixelFile
+    end if
+end releaseRows
+
+procedure readImage (sample : int, var image : Digit)
+    var status : int
+    seek : cacheFile, (sample - 1) * pixels
+    read : cacheFile : status, image
+    if status not= 0 then
+        fail ("Cannot read " + pixelFile)
+    end if
+end readImage
+
+procedure resetRun
+    state.rows := imageCount
+    state.source := dataset
+    state.saved.a := 0
+    state.saved.b := 0
+    state.epoch := 1
+    state.completed := 0
+    state.validated := 0
+    state.stepNo := 0
+    state.patience := patienceLimit
+    state.rng := 177013
+    state.trainLoss := 0
+    state.validLoss := 0
+    state.bestLoss := noScore
+    state.savedLoss := noScore
+end resetRun
+
+procedure finishEpoch (score : real)
+    if score < state.bestLoss then
+        state.bestLoss := score
+        state.patience := patienceLimit
+    else
+        state.patience -= 1
+    end if
+    if state.epoch = 7 then
+        state.rate *= 0.5
+    end if
+    state.epoch += 1
+    state.completed := 0
+    state.validated := 0
+    state.trainLoss := 0
+    state.validLoss := 0
+end finishEpoch

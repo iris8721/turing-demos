@@ -1,0 +1,177 @@
+function dye (r, g, b : int) : int
+    result RGB.AddColour (r / 255, g / 255, b / 255)
+end dye
+
+const deep := dye (42, 99, 123)
+const water := dye (59, 132, 148)
+const wake := dye (81, 157, 164)
+const tide := dye (99, 180, 177)
+const shallows := dye (132, 202, 187)
+const surf := dye (202, 231, 199)
+const sail := dye (255, 246, 209)
+const sailShade := dye (219, 207, 173)
+const ink := dye (51, 57, 63)
+const wood := dye (127, 78, 57)
+const oak := dye (174, 114, 68)
+const honey := dye (212, 156, 89)
+const cliff := dye (134, 97, 74)
+const shale := dye (176, 132, 91)
+const sand := dye (231, 187, 116)
+const beach := dye (248, 219, 153)
+const grass := dye (166, 186, 103)
+const grassLight := dye (190, 201, 116)
+const grassDark := dye (144, 167, 92)
+const moss := dye (109, 141, 81)
+const shade := dye (86, 121, 78)
+const vermilion := dye (206, 80, 48)
+const butter := dye (255, 204, 89)
+const seaWall := dye (76, 89, 82)
+var pitch := 2
+var dx, dy := 0
+
+function px (i : int) : int
+    result 10 + 30 * (i mod stride)
+end px
+
+function py (i : int) : int
+    result 30 + 30 * (i div stride)
+end py
+
+procedure box (x, y, w, h, c : int)
+    Draw.FillBox (dx + x * pitch, dy + y * pitch,
+        dx + (x + w) * pitch - 1, dy + (y + h) * pitch - 1, c)
+end box
+
+procedure dot (x, y, c : int)
+    box (x, y, 1, 1, c)
+end dot
+
+procedure soft (x, y, w, h, c : int)
+    box (x + 1, y, w - 2, h, c)
+    box (x, y + 1, w, h - 2, c)
+end soft
+
+procedure sailboat (x, y, scale : int)
+    const r := scale
+    box (x - r, y - 4, 2 * r + 4, 1, wake)
+    box (x - r + 2, y - 3, 2 * r, 3, deep)
+    box (x - r - 2, y, 2 * r + 4, 1, ink)
+    box (x - r, y - 1, 2 * r + 1, 1, wood)
+    box (x - r + 2, y - 2, 2 * r - 3, 1, ink)
+    box (x - r, y + 1, 2 * r, 1, honey)
+    box (x, y + 1, 1, 2 * r + 2, ink)
+    for j : 1 .. r - 1
+        box (x - j, y + 3, 1, 2 * r - 2 * j + 1, sail)
+        box (x + j, y + 3, 1, max (1, 2 * r - 2 * j - 2), sailShade)
+    end for
+    box (x - 5, y + 2 * r + 2, 5, 1, vermilion)
+    box (x - 3, y + 2 * r + 1, 3, 1, vermilion)
+    box (x - r + 2, y - 5, 4, 1, surf)
+    box (x + 1, y - 7, r - 1, 1, wake)
+end sailboat
+
+procedure jetty (x, y : int)
+    box (x - 3, y - 12, 12, 23, deep)
+    box (x - 5, y - 10, 11, 22, wood)
+    for k : 0 .. 6
+        box (x - 5, y - 9 + k * 3, 11, 2, honey)
+        box (x + k - 2, y - 9 + k * 3, 3, 1, oak)
+    end for
+    for k : 0 .. 2
+        for side : 0 .. 1
+            const u := x - 6 + 10 * side
+            const v := y - 10 + 9 * k
+            box (u, v, 3, 5, wood)
+            box (u, v + 4, 3, 2, beach)
+            dot (u + 1, v + 4, honey)
+        end for
+    end for
+end jetty
+
+procedure shoreBand (extra, dip, c : int)
+    for i : 0 .. cells - 1
+        if land (i) then
+            if not land (i - 1) or not land (i + 1) or not land (i - stride) or not land (i + stride)
+                    or not land (i - stride - 1) or not land (i - stride + 1)
+                    or not land (i + stride - 1) or not land (i + stride + 1) then
+                const r := 18 + extra + style (i) mod 4
+                const bevel := min (r - 2, (r + 2) div 2 + style (i) div 197 mod 9 - 4)
+                const x := px (i) - r
+                const y := py (i) - r - dip
+                box (x, y + bevel, 2 * r, 2 * r - 2 * bevel, c)
+                for k : 0 .. bevel - 1
+                    const inset := bevel - k - k * (bevel - k) div (2 * bevel)
+                        + (k * 3 + style (i) div 7) mod 7 div 5
+                    box (x + inset, y + k, 2 * r - inset * 2, 1, c)
+                    box (x + inset, y + 2 * r - 1 - k, 2 * r - inset * 2, 1, c)
+                end for
+            elsif c = grass then
+                box (px (i) - 15, py (i) - 15, 30, 30, c)
+            end if
+        end if
+    end for
+end shoreBand
+
+procedure ocean
+    const saved := state
+    state := seed + 319
+    box (0, 0, 500, 370, water)
+    shoreBand (16, 4, wake)
+    shoreBand (11, 4, tide)
+    shoreBand (7, 4, shallows)
+    for k : 1 .. 950
+        const x := roll (500)
+        const y := 24 + roll (346)
+        var c := wake
+        if k mod 5 = 0 then
+            c := tide
+        elsif k mod 9 = 0 then
+            c := shallows
+        end if
+        box (x, y, roll (7) + 2, 1, c)
+        if k mod 6 = 0 then
+            box (x - 2, y + 2, 4, 1, c)
+            box (x + 9, y, 2, 1, c)
+        end if
+    end for
+    shoreBand (5, 4, surf)
+    shoreBand (3, 4, seaWall)
+    shoreBand (2, 4, cliff)
+    shoreBand (2, 2, shale)
+    shoreBand (2, 0, sand)
+    shoreBand (1, 0, beach)
+    shoreBand (0, 0, grassLight)
+    shoreBand (-1, 0, grass)
+    for i : 0 .. cells - 1
+        if land (i) then
+            const x := px (i)
+            const y := py (i)
+            if land (i + 1) and land (i + stride) and land (i + stride + 1) then
+                box (x + 7, y + 7, 16, 16, grass)
+            end if
+            for k : 1 .. 19
+                const u := x - 14 + roll (28)
+                const v := y - 14 + roll (28)
+                if k mod 2 = 0 then
+                    box (u, v, 1 + roll (4), 1, grassLight)
+                else
+                    box (u, v, 1 + roll (3), 1, grassDark)
+                end if
+            end for
+            if not land (i - stride) then
+                for k : 1 .. 4
+                    const u := x - 11 + roll (23)
+                    const v := y - 23 - style (i) mod 4
+                    box (u, v, 1 + roll (3), 5, cliff)
+                    box (u, v + 3, 1, 2, shale)
+                    box (u - 1, v - 1, 3, 1, surf)
+                end for
+            end if
+        end if
+    end for
+    jetty (250, 37)
+    sailboat (37, 71, 11)
+    sailboat (454, 303, 9)
+    sailboat (420, 330, 6)
+    state := saved
+end ocean

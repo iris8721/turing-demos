@@ -1,0 +1,55 @@
+const oldModel := "mnist_model.dat"
+const oldWidth := 128
+var inputWeight : flexible array 1 .. 0 of real
+var outputWeight : array 1 .. oldWidth, 0 .. 9 of real
+var hiddenBias : array 1 .. oldWidth of real
+var outputBias : array 0 .. 9 of real
+
+procedure loadLegacy
+    handler (reason)
+        fail ("Cannot read " + oldModel + ". Rename it to use the built-in classifier.")
+    end handler
+    var f : int
+    open : f, oldModel, get
+    new inputWeight, pixels * oldWidth
+    for i : 1 .. upper (inputWeight)
+        get : f, inputWeight (i)
+    end for
+    for i : 1 .. oldWidth
+        for d : 0 .. 9
+            get : f, outputWeight (i, d)
+        end for
+        get : f, hiddenBias (i)
+    end for
+    for d : 0 .. 9
+        get : f, outputBias (d)
+    end for
+    close : f
+end loadLegacy
+
+function legacyPrediction (image : Digit) : int
+    var h := hiddenBias
+    for p : 1 .. pixels
+        if image (p) not= 0 then
+            const x := image (p) / 255
+            const offset := (p - 1) * oldWidth
+            for i : 1 .. oldWidth
+                h (i) += x * inputWeight (offset + i)
+            end for
+        end if
+    end for
+    var scores := outputBias
+    for i : 1 .. oldWidth
+        const activation := 1 / (1 + exp (-max (-700.0, h (i))))
+        for d : 0 .. 9
+            scores (d) += activation * outputWeight (i, d)
+        end for
+    end for
+    var best := 0
+    for d : 1 .. 9
+        if scores (d) > scores (best) then
+            best := d
+        end if
+    end for
+    result best
+end legacyPrediction

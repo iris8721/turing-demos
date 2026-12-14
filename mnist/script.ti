@@ -1,0 +1,214 @@
+var cursive := true
+
+function connects (a, b : string) : boolean
+    result cursive and index ("ACHIKLMRacdefghijlmnortuvwyz", a) > 0
+        and index ("abcdefghijklmnopqrstuvwyz", b) > 0
+        and not (a = "r" and index ("acdegoqs", b) > 0)
+end connects
+
+function spacing (a, b : string, joined : boolean) : real
+    if joined then
+        if a = "f" then
+            result 0.09
+        elsif index ("acdefgloqs", b) > 0 then
+            if index ("AHIMhmnorvw", a) > 0 then
+                result 0.31
+            end if
+            result 0.19
+        elsif index ("bhkt", b) > 0 then
+            result 0.34
+        else
+            result 0.41
+        end if
+    elsif index ("FTVWY", a) > 0 and index ("acegou.,", b) > 0 then
+        result 0.05
+    elsif index (".,:;!", b) > 0 then
+        result 0.19
+    elsif index ("ijlI!", a) > 0 or index ("ijlI", b) > 0 then
+        result 0.30
+    end if
+    result 0.24
+end spacing
+
+procedure addPoint (x, y, weight : real, raised : boolean)
+    total += 1
+    px (total) := x
+    py (total) := y
+    widthAt (total) := weight
+    lift (total) := raised
+end addPoint
+
+procedure arc (x1, y1, x2, y2, x3, y3, weight : real)
+    const x0 := px (total)
+    const y0 := py (total)
+    const load := widthAt (total)
+    for j : 1 .. steps
+        const t := j / steps
+        const u := 1 - t
+        addPoint (u ** 3 * x0 + 3 * u * t * (u * x1 + t * x2) + t ** 3 * x3,
+            u ** 3 * y0 + 3 * u * t * (u * y1 + t * y2) + t ** 3 * y3,
+            (load * u + weight * t) * (1 - 1.15 * t * u), false)
+    end for
+end arc
+
+procedure link (a, b : string, x, y, size, weight : real)
+    const x0 := px (total)
+    const y0 := py (total)
+    const dx := x0 - px (total - 2)
+    const dy := y0 - py (total - 2)
+    const reach := min (0.31 * size, 0.45 * (x - x0))
+    const factor := reach / max (0.01, sqrt (dx * dx + dy * dy))
+    var x1 := x0 + max (0.25 * reach, dx * factor)
+    var y1 := y0 + dy * factor
+    if index ("orvw", a) > 0 then
+        x1 := x0 + reach
+        y1 := y0 - 0.21 * size
+    end if
+    const approach := max (x0 + 0.60 * (x - x0), x - 0.18 * size)
+    if index ("bhk", b) > 0 then
+        arc (x1, y1, x + 0.28 * size, y - 0.77 * size, x + 0.23 * size, y - 0.23 * size, weight)
+        arc (x + 0.20 * size, y + 0.06 * size, x + 0.01 * size, y + 0.12 * size, x, y, weight)
+    elsif b = "e" then
+        arc (x1, y1, approach, y - 0.07 * size, x, y, weight)
+    elsif b = "l" or b = "f" then
+        arc (x1, y1, approach, y - 0.19 * size, x, y, weight)
+    elsif index ("acdgoqs", b) > 0 then
+        arc (x1, y1, approach, y - min (0.16 * size, reach), x, y, weight)
+    else
+        arc (x1, y1, x - 0.04 * size, y - 0.26 * size, x, y, weight)
+    end if
+end link
+
+var gx, gy : array 1 .. capacity, 1 .. points of real
+var forceAt : array 1 .. capacity of real
+var lastSample : array 1 .. capacity of int
+
+procedure writeLetter (i : int, previous, ch : string, joined, leaving, tail : boolean, size : real, var advance : real)
+    const weight := forceAt (i)
+    var start := 1
+    if joined then
+        % Enter a bowl against its contour, then retrace the shoulder on the downstroke.
+        var entry := 1
+        case ch of
+            label "a", "s" : entry := 13
+            label "c" : entry := 20
+            label "d", "g", "q" : entry := 9
+            label "f" : entry := 14
+            label "o" : entry := 11
+            label "l" :
+                start := 6
+                entry := start
+            label :
+        end case
+        link (previous, ch, gx (i, entry), gy (i, entry), size, weight)
+        for decreasing j : entry - 1 .. start
+            addPoint (gx (i, j), gy (i, j), weight * 0.75, false)
+        end for
+    else
+        addPoint (gx (i, 1), gy (i, 1), weight, true)
+    end if
+    for j : start + 1 .. lastSample (i)
+        addPoint (gx (i, j), gy (i, j), weight, shape (ord (ch), j, 0) = 1)
+    end for
+    const x := px (total)
+    const y := py (total)
+    if leaving and ch = "o" then
+        arc (x - 0.15 * size, y - 0.26 * size, advance - 0.18 * size, y - 0.07 * size,
+            advance, y - 0.13 * size, weight)
+    elsif tail then
+        const span := (0.43 + variation * 0.11) * size
+        arc (x + x - px (total - 3), y + y - py (total - 3),
+            x + 0.58 * span, y + 0.17 * size, x + span, y + 0.21 * size, weight * 0.43)
+        advance := max (advance, px (total))
+    end if
+end writeLetter
+
+procedure word (first, last : int, var advance : real)
+    const size := 1 + variation * 0.045
+    const pitch := 1 + variation * 0.055
+    const rhythm := 62 + variation * 14
+    const phase := variation * 180
+    const lean := variation * 0.035
+    const pressure := 1 + variation * 0.06
+    const rise := variation * 0.037
+    var previous := " "
+    var joined := false
+    for i : first .. last
+        const ch := text (i)
+        const code := ord (ch)
+        var following := " "
+        if i < last then
+            following := text (i + 1)
+        end if
+        const leaving := connects (ch, following)
+        const beat := sind (phase + (i - first) * rhythm)
+        const a := 0.36 * beat + variation * 0.48
+        const b := variation * 0.56
+        const height := size * (1 + variation * 0.024 + 0.027 * beat)
+        const stretch := size * pitch * (1 + 0.09 * style + variation * 0.034 - 0.03 * beat)
+        const baseline := rise + 0.045 * beat + variation * 0.013
+        forceAt (i) := pressure * (1 + beat * 0.075 + variation * 0.04)
+        lastSample (i) := points
+        if cursive and index ("AHfijt", ch) > 0 then
+            for j : 2 .. points
+                if shape (code, j, 0) = 1 then
+                    lastSample (i) := j - 1
+                end if
+            end for
+        end if
+        const tail := cursive and last > first and i = last and index ("acefghijlmntuy", ch) > 0
+        var left := 10.0
+        var right := -10.0
+        for j : 1 .. points
+            var x := (shape (code, j, 1) + style * shape (code, j, 3) + abs (style) * shape (code, j, 5)
+                + a * shape (code, j, 7) + b * shape (code, j, 9)) * stretch / 4096
+            var y := (shape (code, j, 2) + style * shape (code, j, 4) + abs (style) * shape (code, j, 6)
+                + a * shape (code, j, 8) + b * shape (code, j, 10)) * height / 4096
+            if joined and ch = "e" and j <= 9 then
+                y -= 0.13 * size * (10 - j) / 9
+            elsif joined and index ("mnru", ch) > 0 and j <= 12 then
+                y -= 0.11 * size * ((13 - j) / 12) ** 2
+            end if
+            if (leaving or tail) and j > lastSample (i) - 10 and j <= lastSample (i) then
+                const turn := ((j - lastSample (i) + 10) / 10) ** 3 * size
+                if index ("AHIMfhmn", ch) > 0 then
+                    x += 0.17 * turn
+                    y += 0.075 * turn
+                elsif ch = "r" then
+                    x -= 0.11 * turn
+                    y -= 0.18 * turn
+                elsif index ("aceul", ch) > 0 then
+                    if index ("bhkt", following) > 0 then
+                        y += 0.18 * turn
+                    else
+                        y += 0.08 * turn
+                    end if
+                end if
+            end if
+            gx (i, j) := x + lean * y
+            gy (i, j) := y + baseline
+            if ch = "o" and j > 42 then
+                const closeBy := (j - 42) / 6
+                gx (i, j) += (gx (i, 2) - gx (i, j)) * closeBy
+                gy (i, j) += (gy (i, 2) - gy (i, j)) * closeBy
+            end if
+            left := min (left, gx (i, j))
+            right := max (right, gx (i, j))
+        end for
+        if i > first then
+            advance += (spacing (previous, ch, joined) + 0.026 * beat + variation * 0.018) * pitch * size
+        end if
+        for j : 1 .. points
+            gx (i, j) += advance - left
+        end for
+        advance += right - left
+        writeLetter (i, previous, ch, joined, leaving, tail, size, advance)
+        previous := ch
+        joined := leaving
+    end for
+    for i : first .. last
+        for j : lastSample (i) + 1 .. points
+            addPoint (gx (i, j), gy (i, j), forceAt (i), j = lastSample (i) + 1)
+        end for
+    end for
+end word

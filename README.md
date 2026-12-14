@@ -1,42 +1,43 @@
-# turing_mnist
+# Turing demos
 
-A handwritten-digit classifier built entirely from scratch in [Turing](https://en.wikipedia.org/wiki/Turing_(programming_language)) — the educational language taught in Ontario high schools. No libraries, no frameworks: the forward pass, backpropagation, learning-rate decay, early stopping, model serialization, and the GUI browser are all implemented by hand in ~360 lines of `main.t`. That's the point of the project.
+Six interactive programs for the desktop Turing compiler.
 
-## Architecture
+On Windows x64, extract `turing-demos-v0.1.0-windows-x86_64.zip` to a writable folder. Keep each executable with its assets. No compiler installation needed.
 
-A single-hidden-layer MLP:
+From source, use **turing-rs v0.1.0**, not OpenTuring. Run `turing run main.t --jit` in a demo folder. To run a check, substitute its filename, e.g. `turing run check.t --jit --headless`.
 
-```
-784 (28×28 pixels) → 128 (sigmoid) → 10 (sigmoid)
-```
+## Fluid
 
-- Loss: sum of squared errors against a one-hot target
-- Optimizer: plain SGD, one weight update per sample; loss is reported every 32 samples
-- Learning rate: 0.1, decayed as `0.1 / (1 + 0.01·epoch)`
-- Early stopping: patience of 5 epochs on average epoch loss
-- Weights initialized uniformly in `[-0.5, 0.5]`
+<img src="previews/fluid.webp" alt="A stroke pulls blue and gold ink into vortices" width="720">
 
-## Features
+Drag to paint, right-drag to swirl. Space pauses, period steps. The solver runs on the GPU using `fluid.wgsl` and requires DirectX 12, Vulkan or Metal.
 
-- Char-by-char CSV parser for the MNIST training set (Turing has no CSV library)
-- Model save/load: weights are written to `mnist_model.dat` whenever an epoch improves on the best loss, and loaded on the next run so training is skipped
-- Interactive GUI browser after training: renders each 28×28 image scaled 20×, shows the true label and the prediction (green = correct, red = wrong), navigate with the left/right arrow keys
+## Wave function collapse
 
-## Running
+<img src="previews/city.webp" alt="A coastal town takes shape, followed by its observatory, music hall and florist" width="720">
 
-1. Install [Open Turing](http://turing.cs.toronto.edu/) (Windows; runs under Wine on Linux).
-2. Download `mnist_train.csv` from the [MNIST in CSV](https://www.kaggle.com/datasets/oddrationale/mnist-in-csv) Kaggle dataset and place it next to `main.t`.
-3. Open `main.t` in Open Turing and press **Run**.
+Press S and enter `4` to visit all twelve interiors. Space rebuilds or pauses, N steps, F finishes and R picks a new seed. Clicking a plot changes the order of collapse, not the final town. Click a building to enter.
 
-The program loads the CSV, trains (or loads a saved model), then opens the image browser.
+## Soft bodies
 
-## Known issues
+<img src="previews/softbody.webp" alt="A beach ball collides with a hanging sheet and the cloth springs back" width="720">
 
-- **Trains on 1,000 of 60,000 images.** `loadData` caps `IMAGE_LIMIT` at 1000, so accuracy is limited by the tiny training subset (and the GUI browses only those same images — there is no separate test set).
-- The CSV parser reads one character at a time; loading is slow even for 1,000 rows.
-- `loadModel` doesn't validate `mnist_model.dat`; a truncated or corrupt file will fail partway through loading. Delete it to retrain.
-- The only way out of the image browser is closing the window.
+Drag the cloth or a ball. Right-drag to cut the fabric or puncture a ball. G reverses gravity, R resets.
 
-## License
+## Triangles
 
-MIT — see [LICENSE](LICENSE).
+<img src="previews/triangles.webp" alt="Translucent triangles reconstruct a puffin, then a slider reveals the photograph" width="720">
+
+Each triangle reduces the RGB error across the fitted canvas. Press O to open a JPG or PNG in the run folder. Drag to compare, S exports PNG and V exports SVG. K saves progress. Reopen the same image and press L to resume.
+
+## MNIST
+
+<img src="previews/mnist.webp" alt="The decoder moves between a handwritten seven and one on the digit map" width="720">
+
+Hover to generate a digit. Click a sample to inspect it, or press 7 then 1 to interpolate between the two. The map and classifier are separate models. The `mnist` folder includes their training code and data credits.
+
+## Handwriting
+
+<img src="previews/handwriting.webp" alt="The pen writes Hello Turing in connected cursive strokes" width="720">
+
+Press W in MNIST or run `words.t`. Type a phrase, click the paper to replay it, or press Enter for another take. Ctrl+S saves the sheet without the controls.

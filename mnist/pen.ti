@@ -1,0 +1,209 @@
+const points := 48
+const capacity := 48
+const steps := 14
+% A letter can have a two-arc ascender or a retraced shoulder, plus a terminal.
+const limit := (points + steps + max (2 * steps, steps + 19)) * capacity
+const levels := 48
+const paper := RGB.AddColour (0.966, 0.953, 0.917)
+const colours := 3
+var ink : array 1 .. colours, 0 .. levels of int
+var density : array 0 .. 1023 of int
+var pen := 1
+var text := "Meet me at 7."
+var angle := 12
+var thickness := 4.0
+var style := 0.0
+var edition := 37
+
+% Pen lift, mean x/y, two style axes and two residual axes, in 1/4096 x-heights.
+var shape : array 33 .. 126, 1 .. points, 0 .. 10 of int2
+var px, py, widthAt : array 1 .. limit of real
+var lift : array 1 .. limit of boolean
+var total := 0
+var drawn := 0
+var loaded := false
+
+procedure mixInk (n : int, r, g, b : real)
+    var redBase, greenBase, blueBase : real
+    RGB.GetColour (paper, redBase, greenBase, blueBase)
+    for i : 0 .. levels
+        const t := i / levels
+        const c := RGB.AddColour (redBase + (r - redBase) * t,
+            greenBase + (g - greenBase) * t, blueBase + (b - blueBase) * t)
+        ink (n, i) := c
+        density (c) := i
+    end for
+end mixInk
+
+procedure loadPen
+    if loaded then
+        return
+    end if
+    var stream, status, signature : int
+    open : stream, "hand.bin", read
+    if stream <= 0 then
+        put "Could not open hand.bin"
+        View.Update
+        quit : 1
+    end if
+    read : stream : status, signature, shape
+    close : stream
+    if status not= 0 or signature not= 16#314E4550 then
+        put "Invalid pen data in hand.bin"
+        View.Update
+        quit : 1
+    end if
+    for i : 0 .. upper (density)
+        density (i) := 0
+    end for
+    mixInk (1, 0.11, 0.21, 0.42)
+    mixInk (2, 0.13, 0.13, 0.13)
+    mixInk (3, 0.59, 0.18, 0.15)
+    loaded := true
+end loadPen
+
+var state : int
+function variation : real
+    state := (state * 25173 + 13849) mod 65536
+    result state / 32768 - 1
+end variation
+
+include "script.ti"
+
+procedure placeLine (first, last : int, origin, baseline, scale : real)
+    const radius := thickness * 0.5 * min (1.4, scale / 60)
+    var previous := 1.0
+    for i : first .. last
+        px (i) := origin + scale * px (i)
+        py (i) := baseline + scale * py (i)
+        var pressure := 0.73
+        if not lift (i) then
+            const dx := px (i) - px (i - 1)
+            const dy := py (i) - py (i - 1)
+            pressure := 0.26 * previous + 0.74 * (1 - 0.38 * dy / max (0.01, sqrt (dx * dx + dy * dy)))
+        end if
+        previous := pressure
+        widthAt (i) := max (0.58, radius * pressure * widthAt (i))
+    end for
+end placeLine
+
+procedure compose
+    state := edition
+    drawn := 0
+    total := 0
+    var advance := 0.0
+    var breaks : array 1 .. capacity of real
+    var ends : array 1 .. capacity of int
+    var words := 0
+    var pos := 1
+    loop
+        exit when pos > length (text)
+        if text (pos) = " " then
+            advance += 0.84
+            pos += 1
+        else
+            const first := pos
+            loop
+                pos += 1
+                exit when pos > length (text) or text (pos) = " "
+            end loop
+            word (first, pos - 1, advance)
+            words += 1
+            breaks (words) := advance
+            ends (words) := total
+        end if
+    end loop
+    if total = 0 then
+        return
+    end if
+    var split := 0
+    var longest := breaks (words)
+    if longest > 16 then
+        for i : 1 .. words - 1
+            const span := max (breaks (i), breaks (words) - breaks (i) - 0.84)
+            if span < longest then
+                longest := span
+                split := ends (i)
+            end if
+        end for
+    end if
+    const shear := sind (angle) / cosd (angle)
+    var scale := 122.0
+    var height := 350.0
+    var rows := 1
+    var last : array 1 .. 2 of int
+    var midX, midY : array 1 .. 2 of real
+    if split > 0 then
+        rows := 2
+        last (1) := split
+        scale := 74.0
+        height := 166.0
+    end if
+    last (rows) := total
+    var start := 1
+    for row : 1 .. rows
+        var left, right := px (start) + shear * py (start)
+        var top := 1.0
+        var bottom := 0.0
+        for i : start .. last (row)
+            px (i) += shear * py (i)
+            left := min (left, px (i))
+            right := max (right, px (i))
+            top := max (top, py (i))
+            bottom := min (bottom, py (i))
+        end for
+        midX (row) := (left + right) / 2
+        midY (row) := (top + bottom) / 2
+        scale := min (scale, 880 / max (1.0, right - left))
+        scale := min (scale, height / (top - bottom))
+        start := last (row) + 1
+    end for
+    start := 1
+    for row : 1 .. rows
+        const centre := 432 + (rows + 1 - 2 * row) * min (99.0, 1.40 * scale)
+        placeLine (start, last (row), 500 - scale * midX (row), centre - scale * midY (row), scale)
+        start := last (row) + 1
+    end for
+end compose
+
+procedure stroke (i : int)
+    var j := i - 1
+    if lift (i) then
+        j := i
+    end if
+    const x := px (j)
+    const y := py (j)
+    const dx := px (i) - x
+    const dy := py (i) - y
+    const inv := 1 / max (0.00001, dx * dx + dy * dy)
+    const r := widthAt (j)
+    const dr := widthAt (i) - r
+    const margin := max (r, widthAt (i)) + 0.5
+    const left := ceil (min (x, px (i)) - margin)
+    const right := floor (max (x, px (i)) + margin)
+    for v : ceil (min (y, py (i)) - margin) .. floor (max (y, py (i)) + margin)
+        const dv := v - y
+        for u : left .. right
+            const du := u - x
+            const t := min (1.0, max (0.0, (du * dx + dv * dy) * inv))
+            const ex := du - t * dx
+            const ey := dv - t * dy
+            const coverage := r + t * dr + 0.5 - sqrt (ex * ex + ey * ey)
+            if coverage >= 1 then
+                Draw.Dot (u, v, ink (pen, levels))
+            elsif coverage > 0 then
+                const amount := round (levels * coverage)
+                if amount > density (whatdotcolour (u, v)) then
+                    Draw.Dot (u, v, ink (pen, amount))
+                end if
+            end if
+        end for
+    end for
+end stroke
+
+procedure trace (target : int)
+    for i : drawn + 1 .. target
+        stroke (i)
+    end for
+    drawn := target
+end trace

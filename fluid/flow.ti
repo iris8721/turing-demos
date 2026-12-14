@@ -1,0 +1,136 @@
+const width := 1320
+const height := 880
+const simWidth := 192
+const simHeight := 128
+const dt := 1 / 60
+const pressureSteps := 24
+const confinement := 22.0
+const velocityDecay := 0.22
+const inkDecay := 0.72
+
+type Field : record
+    front, back : int
+end record
+
+function buffers (w, h : int) : Field
+    var f : Field
+    f.front := GPU.Texture (w, h)
+    f.back := GPU.Texture (w, h)
+    result f
+end buffers
+
+procedure swap (var f : Field)
+    const old := f.front
+    f.front := f.back
+    f.back := old
+end swap
+
+var velocity, pressure, walls, dye : Field
+var previous, curl, divergence : int
+var mask := 0
+var params : array 1 .. 16 of real := init (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+
+procedure allocateTank
+    velocity := buffers (simWidth, simHeight)
+    pressure := buffers (simWidth, simHeight)
+    previous := GPU.Texture (simWidth, simHeight)
+    walls := buffers (simWidth, simHeight)
+    dye := buffers (width, height)
+    curl := GPU.Texture (simWidth, simHeight)
+    divergence := GPU.Texture (simWidth, simHeight)
+end allocateTank
+
+procedure emptyTank
+    GPU.Clear (velocity.front)
+    GPU.Clear (pressure.front)
+    GPU.Clear (walls.front)
+    GPU.Clear (dye.front)
+    mask := 0
+end emptyTank
+
+procedure segment (startX, startY, endX, endY, radius : real)
+    params (1) := startX
+    params (2) := startY
+    params (3) := endX
+    params (4) := endY
+    params (5) := radius
+end segment
+
+procedure barrier (startX, startY, endX, endY : real, build : boolean)
+    if build then
+        segment (startX, startY, endX, endY, 22 / height)
+        params (6) := 1
+    else
+        segment (startX, startY, endX, endY, 32 / height)
+        params (6) := 0
+    end if
+    GPU.Pass ("wall", walls.back, walls.front, 0, 0, 0, params)
+    swap (walls)
+    mask := walls.front
+    GPU.Pass ("cut", dye.back, dye.front, 0, 0, 0, params)
+    swap (dye)
+    GPU.Pass ("cut", velocity.back, velocity.front, 0, 0, 0, params)
+    swap (velocity)
+    GPU.Clear (pressure.front)
+end barrier
+
+procedure impulse (vx, vy, spin : real)
+    params (6) := 1
+    params (7) := vx
+    params (8) := vy
+    params (9) := 0
+    params (10) := spin
+    GPU.Pass ("splat", velocity.back, velocity.front, mask, 0, 0, params)
+    swap (velocity)
+end impulse
+
+procedure pigment (redPart, greenPart, bluePart : real)
+    params (6) := 0
+    params (7) := redPart
+    params (8) := greenPart
+    params (9) := bluePart
+    params (10) := 0
+    GPU.Pass ("splat", dye.back, dye.front, mask, 0, 0, params)
+    swap (dye)
+end pigment
+
+procedure measureDivergence
+    GPU.Pass ("divergence", divergence, velocity.front, mask, 0, 0, params)
+end measureDivergence
+
+procedure project
+    measureDivergence
+    params (1) := 0.8
+    GPU.Pass ("decay", pressure.back, pressure.front, 0, 0, 0, params)
+    swap (pressure)
+    params (1) := 0
+    for i : 1 .. pressureSteps
+        GPU.Pass ("pressure", pressure.back, pressure.front, divergence, mask, previous, params)
+        const spare := previous
+        previous := pressure.front
+        pressure.front := pressure.back
+        pressure.back := spare
+        params (1) := 0.8
+    end for
+    GPU.Pass ("project", velocity.back, pressure.front, velocity.front, mask, 0, params)
+    swap (velocity)
+end project
+
+procedure advanceFlow (seconds : real)
+    GPU.Pass ("curl", curl, velocity.front, mask, 0, 0, params)
+    params (1) := seconds
+    params (2) := confinement
+    GPU.Pass ("confine", velocity.back, velocity.front, curl, mask, 0, params)
+    swap (velocity)
+    project
+    params (1) := seconds
+    % Both fields must follow the projected velocity, especially at walls.
+    params (2) := inkDecay
+    params (3) := 0
+    GPU.Pass ("advect", dye.back, velocity.front, dye.front, mask, 0, params)
+    swap (dye)
+    params (2) := velocityDecay
+    params (3) := 1
+    GPU.Pass ("advect", velocity.back, velocity.front, velocity.front, mask, 0, params)
+    swap (velocity)
+end advanceFlow

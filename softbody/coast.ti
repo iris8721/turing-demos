@@ -1,0 +1,134 @@
+function dye (r, g, b : int) : int
+    result RGB.AddColour (r / 255, g / 255, b / 255)
+end dye
+
+const shell := dye (255, 249, 221)
+const ink := dye (33, 65, 78)
+const sand := dye (252, 218, 158)
+const shade := dye (227, 171, 112)
+const brass := dye (252, 174, 61)
+const clay := dye (188, 71, 47)
+const coral := dye (241, 89, 51)
+var qx, qy : array 1 .. 4 of int
+procedure quad (a, b, c, d, e, f, g, h, colourNo : int)
+    qx (1) := a
+    qy (1) := b
+    qx (2) := c
+    qy (2) := d
+    qx (3) := e
+    qy (3) := f
+    qx (4) := g
+    qy (4) := h
+    Draw.FillPolygon (qx, qy, 4, colourNo)
+end quad
+
+procedure gull (x, y, s : int)
+    quad (x - s, y + s div 3, x - s div 3, y + s div 4, x, y, x, y - 4, ink)
+    quad (x, y - 4, x, y, x + s div 3, y + s div 2, x + s, y + s * 2 div 3, ink)
+end gull
+
+procedure headland
+    const rock := dye (58, 120, 126)
+    const deep := dye (42, 94, 105)
+    const lit := dye (98, 164, 155)
+    const chalk := dye (255, 239, 191)
+    const cool := dye (221, 198, 155)
+    quad (710, 296, 781, 340, 860, 365, 999, 296, lit)
+    quad (776, 296, 857, 376, 922, 391, 999, 297, rock)
+    quad (901, 296, 896, 382, 999, 409, 999, 296, rock)
+    quad (856, 296, 922, 365, 999, 382, 999, 296, deep)
+    quad (755, 296, 801, 324, 846, 330, 827, 296, rock)
+    quad (791, 296, 822, 310, 809, 296, 799, 296, deep)
+    quad (954, 296, 972, 316, 999, 321, 999, 296, ink)
+    for k : 0 .. 2
+        const x := 946 + k * 19
+        const y := 392 + k * 4
+        const h := 56 - abs (k - 1) * 21 - k * 5
+        Draw.FillOval (x, y + h div 2, 7, h div 2, deep)
+        Draw.FillBox (x - 1, y - 4, x + 1, y + 9, deep)
+    end for
+    Draw.FillBox (881, 382, 923, 415, chalk)
+    Draw.FillBox (916, 382, 923, 415, cool)
+    quad (878, 415, 885, 426, 918, 426, 928, 415, coral)
+    quad (912, 415, 918, 426, 921, 424, 928, 415, clay)
+    Draw.FillBox (903, 392, 908, 401, deep)
+    quad (852, 374, 861, 465, 885, 465, 894, 374, chalk)
+    quad (879, 374, 877, 465, 885, 465, 894, 374, cool)
+    quad (858, 436, 860, 456, 886, 456, 888, 436, coral)
+    quad (877, 436, 877, 456, 886, 456, 888, 436, clay)
+    Draw.FillBox (865, 415, 869, 424, deep)
+    Draw.FillBox (864, 380, 871, 396, deep)
+    Draw.FillBox (856, 462, 890, 466, ink)
+    Draw.FillBox (862, 467, 884, 484, deep)
+    Draw.FillBox (865, 468, 871, 482, shell)
+    Draw.FillBox (874, 468, 879, 482, brass)
+    Draw.Line (856, 473, 890, 473, ink)
+    Draw.Line (856, 473, 856, 466, ink)
+    Draw.Line (890, 473, 890, 466, ink)
+    quad (858, 484, 872, 495, 875, 495, 888, 484, coral)
+    Draw.Line (873, 495, 873, 505, ink)
+    Draw.FillOval (873, 505, 2, 2, ink)
+    quad (820, 342, 853, 382, 918, 384, 940, 361, rock)
+    quad (837, 350, 856, 373, 888, 379, 869, 342, lit)
+end headland
+
+procedure coast
+    for y : 296 .. maxy
+        const t := (y - 296) / (maxy - 296)
+        Draw.Line (0, y, maxx, y, dye (round (255 - 138 * t), round (239 - 36 * t), round (200 + 21 * t)))
+    end for
+    Draw.FillOval (802, 458, 106, 106, dye (255, 244, 174))
+    const mist := dye (255, 241, 210)
+    quad (516, 436, 647, 445, 733, 440, 778, 436, mist)
+    quad (675, 438, 719, 453, 755, 445, 786, 436, mist)
+    quad (904, 539, 967, 552, 999, 552, 999, 539, shell)
+    quad (930, 539, 985, 563, 999, 564, 999, 539, shell)
+    quad (0, 557, 26, 562, 67, 556, 0, 554, shell)
+    gull (606, 508, 19)
+    gull (665, 535, 12)
+    gull (623, 553, 8)
+    headland
+    const tide := dye (56, 155, 175)
+    const wave := dye (66, 179, 183)
+    const foam := dye (172, 222, 202)
+    Draw.FillBox (0, 0, maxx, 295, tide)
+    quad (0, 0, 0, 275, 999, 251, 999, 0, wave)
+    quad (0, 0, 0, 219, 999, 230, 999, 0, dye (103, 201, 191))
+    var seed := 147
+    for i : 1 .. 152
+        seed := (seed * 173 + 149) mod 65521
+        const x := seed mod 1000
+        const y := 169 + seed div 501
+        const width := 5 + seed mod 47
+        var reflection := foam
+        if abs (x - 766) < 90 or i mod 7 = 0 then
+            reflection := shell
+        end if
+        Draw.FillBox (x, y, x + width, y + i mod 2, reflection)
+    end for
+    const shore := dye (248, 233, 188)
+    for x : 0 .. maxx
+        const edge := 194 + round (12 * sind (0.40 * x + 20) + 3 * sind (1.31 * x))
+        Draw.Line (x, 0, x, edge + 9, foam)
+        Draw.Line (x, 0, x, edge, shell)
+        Draw.Line (x, 0, x, edge - 6, shore)
+        Draw.Line (x, 0, x, edge - 24, sand)
+    end for
+    for i : 1 .. 235
+        seed := (seed * 173 + 149) mod 65521
+        const x := seed mod 1000
+        const y := 62 + seed div 731
+        var speck := shell
+        if i mod 3 = 0 then
+            speck := shade
+        end if
+        Draw.Line (x, y, x + seed mod 6, y, speck)
+    end for
+    const cord := dye (91, 100, 93)
+    for x : 0 .. maxx
+        const y := 610 + round (0.00024 * (x - 455) ** 2)
+        Draw.Line (x, y - 1, x, y + 1, cord)
+        Draw.Dot (x, y + 2, shell)
+    end for
+end coast
+

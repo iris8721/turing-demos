@@ -1,0 +1,246 @@
+const pageSize := 11
+const titleFont := Font.New ("Arial:22:bold")
+type Entry :
+    record
+        name : string
+        directory : boolean
+    end record
+var entries : flexible array 1 .. 0 of Entry
+var folder := ""
+var entryCount, selected : int
+var notice : string
+
+procedure listFolder
+    entryCount := 0
+    selected := 1
+    notice := ""
+    var name := folder
+    if name = "" then
+        name := "."
+    end if
+    const d := Dir.Open (name)
+    if d <= 0 then
+        notice := "Could not open this folder."
+        return
+    end if
+    loop
+        var size, attr, stamp : int
+        Dir.GetLong (d, name, size, attr, stamp)
+        exit when name = ""
+        const directory := (attr and attrDir) not= 0
+        if name not= "." and name not= ".." and (directory or imageName (name)) then
+            entryCount += 1
+            if entryCount > upper (entries) then
+                new entries, max (32, 2 * upper (entries))
+            end if
+            entries (entryCount).name := name
+            entries (entryCount).directory := directory
+        end if
+    end loop
+    Dir.Close (d)
+end listFolder
+
+function shortText (s : string, font, available : int) : string
+    if Font.Width (s, font) <= available then
+        result s
+    end if
+    var n := min (126, length (s) div 2)
+    loop
+        const cut := s (1 .. n) + "..." + s (* - n + 1 .. *)
+        exit when Font.Width (cut, font) <= available
+        n -= 1
+    end loop
+    result s (1 .. n) + "..." + s (* - n + 1 .. *)
+end shortText
+
+function pageStart : int
+    result ((selected - 1) div pageSize) * pageSize + 1
+end pageStart
+
+procedure preview
+    if selected > entryCount then
+        return
+    end if
+    const entry := entries (selected)
+    if entry.directory then
+        Draw.FillBox (664, 312, 835, 417, quiet)
+        Draw.FillBox (664, 418, 736, 430, quiet)
+        Draw.FillBox (664, 312, 835, 392, highlight)
+    elsif length (folder) + length (entry.name) <= 255 then
+        const p := Pic.FileNew (folder + entry.name)
+        if p = 0 then
+            Font.Draw ("Preview unavailable", 672, 367, bodyFont, quiet)
+        else
+            const w := Pic.Width (p)
+            const h := Pic.Height (p)
+            const scale := min (410 / w, 416 / h)
+            const thumb := Pic.Scale (p, max (1, round (w * scale)), max (1, round (h * scale)))
+            Pic.Draw (thumb, 750 - Pic.Width (thumb) div 2, 377 - Pic.Height (thumb) div 2, picCopy)
+            Pic.Free (thumb)
+            Pic.Free (p)
+            const size := intstr (w) + " x " + intstr (h)
+            Font.Draw (size, 750 - Font.Width (size, small) div 2, 109, small, quiet)
+        end if
+    end if
+    const labelText := shortText (entry.name, bold, 410)
+    Font.Draw (labelText, 750 - Font.Width (labelText, bold) div 2, 132, bold, ink)
+end preview
+
+procedure drawBrowser
+    setPaper
+    Font.Draw ("Open photograph", 42, 662, titleFont, ink)
+    Font.Draw ("JPG, JPEG or PNG    /    Up to 16 megapixels", 42, 632, bodyFont, quiet)
+    var crumb := "Run folder"
+    if folder not= "" then
+        crumb += "  /  " + shortText (folder (1 .. * - 1), bodyFont, 305)
+    end if
+    Font.Draw (crumb, 545, 664, bodyFont, ink)
+    if notice not= "" then
+        Font.Draw (notice, 545, 632, bodyFont, quiet)
+    end if
+    if entryCount = 0 then
+        Font.Draw ("No photographs in this folder.", 54, 564, bodyFont, quiet)
+    end if
+    for i : pageStart .. min (entryCount, pageStart + pageSize - 1)
+        const y := 566 - (i - pageStart) * 44
+        const name := entries (i).name
+        if selected = i then
+            Draw.FillBox (42, y - 13, 492, y + 27, highlight)
+        end if
+        var kind := "Folder"
+        if not entries (i).directory then
+            kind := Str.Upper (name (* - 2 .. *))
+            if kind = "PEG" then
+                kind := "JPEG"
+            end if
+        end if
+        Font.Draw (shortText (name, bodyFont, 348), 56, y, bodyFont, ink)
+        Font.Draw (kind, 476 - Font.Width (kind, small), y + 1, small, quiet)
+    end for
+    preview
+    Draw.Line (42, 83, 956, 83, highlight)
+    Font.Draw ("Esc   Cancel", 42, 38, bodyFont, ink)
+    if folder not= "" then
+        Font.Draw ("Backspace   Up a folder", 176, 38, bodyFont, ink)
+    end if
+    if pageStart > 1 then
+        Font.Draw ("Previous", 442, 38, bodyFont, ink)
+    end if
+    if entryCount > pageSize then
+        Font.Draw (intstr (1 + (selected - 1) div pageSize) + " / " + intstr ((entryCount + pageSize - 1) div pageSize), 544, 38, bodyFont, quiet)
+    end if
+    if pageStart + pageSize <= entryCount then
+        Font.Draw ("Next", 635, 38, bodyFont, ink)
+    end if
+    if entryCount > 0 then
+        Font.Draw ("Enter   Open", 856, 38, bold, ink)
+    end if
+    View.Update
+end drawBrowser
+
+function choosePhoto (initialNotice : string) : boolean
+    listFolder
+    if initialNotice not= "" then
+        notice := initialNotice
+    end if
+    var dirty := true
+    var down := held
+    var previousX, previousY := -1
+    loop
+        if dirty then
+            drawBrowser
+            dirty := false
+        end if
+        var x, y, buttons : int
+        Mouse.Where (x, y, buttons)
+        const click := buttons = 1 and not down
+        down := buttons = 1
+        held := down
+        var key := 0
+        if x >= 42 and x <= 492 and y >= 594 - 44 * pageSize and y <= 593 then
+            const i := pageStart + (593 - y) div 44
+            if i <= entryCount and (click or x not= previousX or y not= previousY) then
+                selected := i
+                dirty := true
+                if click then
+                    key := 13
+                end if
+            end if
+        elsif click and y >= 15 and y <= 74 then
+            if x >= 26 and x <= 149 then
+                key := 27
+            elsif x >= 160 and x <= 374 then
+                key := 8
+            elsif x >= 426 and x <= 531 and pageStart > 1 then
+                key := ord (KEY_PGUP)
+            elsif x >= 616 and x <= 699 and pageStart + pageSize <= entryCount then
+                key := ord (KEY_PGDN)
+            elsif x >= 840 and x <= 975 then
+                key := 13
+            end if
+        end if
+        previousX := x
+        previousY := y
+        if hasch then
+            const typed := ord (getchar)
+            if key = 0 then
+                key := typed
+            end if
+        end if
+        if key not= 0 then
+            exit when key = 27
+            const previous := selected
+            if key = ord (KEY_UP_ARROW) then
+                selected := max (1, selected - 1)
+            elsif key = ord (KEY_DOWN_ARROW) then
+                selected := max (1, min (entryCount, selected + 1))
+            elsif key = ord (KEY_PGUP) or key = ord (KEY_LEFT_ARROW) then
+                selected := max (1, selected - pageSize)
+            elsif key = ord (KEY_PGDN) or key = ord (KEY_RIGHT_ARROW) then
+                selected := max (1, min (entryCount, selected + pageSize))
+            elsif key = ord (KEY_HOME) then
+                selected := 1
+            elsif key = ord (KEY_END) then
+                selected := max (1, entryCount)
+            elsif key = 8 and folder not= "" then
+                var n := length (folder) - 1
+                loop
+                    exit when n = 0 or folder (n) = "/"
+                    n -= 1
+                end loop
+                const child := folder (n + 1 .. * - 1)
+                folder := folder (1 .. n)
+                listFolder
+                for i : 1 .. entryCount
+                    if entries (i).name = child then
+                        selected := i
+                        exit
+                    end if
+                end for
+                dirty := true
+            elsif (key = 10 or key = 13) and selected <= entryCount then
+                dirty := true
+                const entry := entries (selected)
+                if length (folder) + length (entry.name) > 255 or
+                        (entry.directory and length (folder) + length (entry.name) = 255) then
+                    notice := "This path is too long to open."
+                elsif entry.directory then
+                    folder += entry.name + "/"
+                    listFolder
+                elsif loadPhoto (folder + entry.name) then
+                    result true
+                else
+                    notice := "Could not open this photograph."
+                end if
+            end if
+            if previous not= selected then
+                dirty := true
+                notice := ""
+            end if
+        end if
+        if not dirty then
+            delay (16)
+        end if
+    end loop
+    result false
+end choosePhoto

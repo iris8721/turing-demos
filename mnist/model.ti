@@ -1,0 +1,98 @@
+const bundle := "mnist.bin"
+const checkpoint := "trained.vae"
+const signature := 16#32454156
+
+type Layer : record
+    src, dst, inputs, outputs, weights, bias : int
+end record
+
+const hidden := 1 + pixels
+const head := hidden + 128
+const latent := head + 4
+const wide := latent + 2
+const middle := wide + 64
+const strokes := middle + 96
+const raster := strokes + 64
+const nodes := raster + pixels - 1
+const parameters := (pixels + 1) * 128 + 129 * 4 + 3 * 64 + 65 * 96 + 97 * 64 + 65 * pixels
+var net : array 1 .. 6 of Layer
+var weight : array 1 .. parameters of real4
+var value : array 1 .. nodes of real
+
+procedure connect (i, src, dst, n : int)
+    var first := 1
+    if i > 1 then
+        first := net (i - 1).bias + net (i - 1).outputs
+    end if
+    net (i).src := src
+    net (i).dst := dst
+    net (i).inputs := dst - src
+    net (i).outputs := n
+    net (i).weights := first
+    net (i).bias := first + (dst - src) * n
+end connect
+
+connect (1, 1, hidden, 128)
+connect (2, hidden, head, 4)
+connect (3, latent, wide, 64)
+connect (4, wide, middle, 96)
+connect (5, middle, strokes, 64)
+connect (6, strokes, raster, pixels)
+assert net (6).bias + pixels - 1 = parameters
+
+procedure loadWeights (stream : int)
+    var magic, status : int
+    read : stream : status, magic, weight
+    if status not= 0 or magic not= signature then
+        fail ("Invalid or outdated VAE checkpoint. Restore mnist.bin or rerun train.t.")
+    end if
+end loadWeights
+
+procedure dense (indexNo : int)
+    const layer := net (indexNo)
+    const first := layer.dst
+    const last := first + layer.outputs - 1
+    const offset := layer.bias - first
+    for j : first .. last
+        value (j) := weight (offset + j)
+    end for
+    var row := layer.weights - first
+    for i : layer.src .. first - 1
+        const x := value (i)
+        if x not= 0 then
+            for j : first .. last
+                value (j) += x * weight (row + j)
+            end for
+        end if
+        row += layer.outputs
+    end for
+    if indexNo not= 2 and indexNo not= 6 then
+        for j : first .. last
+            if value (j) < 0 then
+                value (j) := 0
+            end if
+        end for
+    end if
+end dense
+
+procedure encode (image : Digit)
+    for i : 1 .. pixels
+        value (i) := image (i) / 255
+    end for
+    dense (1)
+    dense (2)
+end encode
+
+procedure decode (x, y : real)
+    value (latent) := x
+    value (latent + 1) := y
+    for i : 3 .. 6
+        dense (i)
+    end for
+    for j : raster .. nodes
+        value (j) := 1 / (1 + exp (-max (-80.0, value (j))))
+    end for
+end decode
+
+const centreX : array 0 .. 9 of real := init (-2.7, 2.25, -2.25, 0, 0.9, -2.25, -0.9, 2.25, 0, 2.7)
+const centreY : array 0 .. 9 of real := init (-2, 2, 2, 2, -2, 0, -2, 0, 0, -2)

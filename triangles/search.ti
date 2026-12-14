@@ -1,0 +1,299 @@
+const opacity := 65
+const peak := round (255 * opacity / 100)
+const capacity := maxWidth * maxHeight
+const block := 16
+const stride := (maxWidth + block - 1) div block
+type Plane : array 0 .. capacity - 1 of int
+type Sums : array 0 .. stride * maxHeight - 1 of int
+type Triangle :
+    record
+        x1, y1, x2, y2, x3, y3, r, g, b : int
+    end record
+var history : flexible array 1 .. 0 of Triangle
+var targetR, targetG, targetB, distance, bias, residualR, residualG, residualB : Plane
+var sumR, sumG, sumB, sumBias : Sums
+var meanR, meanG, meanB, layers, seed : int
+var errorSum : real
+var keep : array 0 .. 255 of int
+for c : 0 .. 255
+    % Pic.Blend rounds the two contributions separately.
+    keep (c) := c - round (c * opacity / 100)
+end for
+
+function roll (lo, hi : int) : int
+    seed := 16807 * (seed mod 127773) - 2836 * (seed div 127773)
+    if seed <= 0 then
+        seed += 2147483647
+    end if
+    result lo + seed mod (hi - lo + 1)
+end roll
+
+procedure paintPixel (i, r, g, b : int)
+    const dr := targetR (i) - r
+    const dg := targetG (i) - g
+    const db := targetB (i) - b
+    distance (i) := dr * dr + dg * dg + db * db
+    const u := targetR (i) - keep (r)
+    const v := targetG (i) - keep (g)
+    const w := targetB (i) - keep (b)
+    residualR (i) := u
+    residualG (i) := v
+    residualB (i) := w
+    bias (i) := distance (i) - u * u - v * v - w * w
+end paintPixel
+
+% A one-channel palette makes the nearest colour index exactly that byte.
+procedure sampleChannel (var target : Plane, var average : int, r, g, b : int)
+    for c : 0 .. 255
+        RGB.SetColour (c, r * c / 255, g * c / 255, b * c / 255)
+    end for
+    var sum := 0
+    for y : 0 .. height - 1
+        for x : 0 .. width - 1
+            const c := View.WhatDotColour (left + x, bottom + y)
+            target (y * width + x) := c
+            sum += c
+        end for
+    end for
+    average := round (sum / samples)
+end sampleChannel
+
+procedure restart
+    layers := 0
+    seed := 104729
+    errorSum := 0
+    for y : 0 .. height - 1
+        for k : 0 .. (width - 1) div block
+            const j := y * stride + k
+            const lo := y * width + k * block
+            var sr, sg, sb, delta := 0
+            for i : lo .. min (lo + block, (y + 1) * width) - 1
+                paintPixel (i, meanR, meanG, meanB)
+                errorSum += distance (i)
+                sr += residualR (i)
+                sg += residualG (i)
+                sb += residualB (i)
+                delta += bias (i)
+            end for
+            sumR (j) := sr
+            sumG (j) := sg
+            sumB (j) := sb
+            sumBias (j) := delta
+        end for
+    end for
+    RGB.SetColour (paint, meanR / 255, meanG / 255, meanB / 255)
+    Draw.FillBox (left, bottom, right, top, paint)
+end restart
+
+var bestGain : real
+var best : Triangle
+var first, last : array 0 .. maxHeight - 1 of int
+
+% Both scoring and drawing use these half-open spans at pixel centres.
+procedure scan (t : Triangle)
+    const spine := (t.x3 - t.x1) / (t.y3 - t.y1)
+    const lower := (t.x2 - t.x1) / max (1, t.y2 - t.y1)
+    const upper := (t.x3 - t.x2) / max (1, t.y3 - t.y2)
+    for y : max (0, t.y1) .. min (height, t.y3) - 1
+        const a := round (t.x1 + (y + 0.5 - t.y1) * spine)
+        var b : int
+        if y < t.y2 then
+            b := round (t.x1 + (y + 0.5 - t.y1) * lower)
+        else
+            b := round (t.x2 + (y + 0.5 - t.y2) * upper)
+        end if
+        first (y) := max (0, min (a, b))
+        last (y) := min (width, max (a, b))
+    end for
+end scan
+
+procedure consider (xA, yA, xB, yB, xC, yC : int)
+    var t : Triangle
+    if yA <= yB then
+        t.x1 := xA
+        t.y1 := yA
+        t.x2 := xB
+        t.y2 := yB
+    else
+        t.x1 := xB
+        t.y1 := yB
+        t.x2 := xA
+        t.y2 := yA
+    end if
+    t.x3 := xC
+    t.y3 := yC
+    if yC < t.y2 then
+        t.x3 := t.x2
+        t.y3 := t.y2
+        if yC < t.y1 then
+            t.x2 := t.x1
+            t.y2 := t.y1
+            t.x1 := xC
+            t.y1 := yC
+        else
+            t.x2 := xC
+            t.y2 := yC
+        end if
+    end if
+    if t.y1 >= height or t.y3 <= 0 or
+            (t.x3 - t.x1) * (t.y2 - t.y1) = (t.x2 - t.x1) * (t.y3 - t.y1) then
+        return
+    end if
+    scan (t)
+    var n, sr, sg, sb := 0
+    var gain := 0.0
+    for y : max (0, t.y1) .. min (height, t.y3) - 1
+        const lo := first (y)
+        const hi := last (y)
+        if hi > lo then
+            n += hi - lo
+            const base := y * width
+            const start := (lo + block - 1) div block
+            const stop := hi div block
+            for i : base + lo .. base + min (hi, start * block) - 1
+                sr += residualR (i)
+                sg += residualG (i)
+                sb += residualB (i)
+                gain += bias (i)
+            end for
+            for j : y * stride + start .. y * stride + stop - 1
+                sr += sumR (j)
+                sg += sumG (j)
+                sb += sumB (j)
+                gain += sumBias (j)
+            end for
+            for i : base + max (start, stop) * block .. base + hi - 1
+                sr += residualR (i)
+                sg += residualG (i)
+                sb += residualB (i)
+                gain += bias (i)
+            end for
+        end if
+    end for
+    if n = 0 then
+        return
+    end if
+    % The clipped mean minimises squared error in each premultiplied channel.
+    t.r := min (peak, max (0, round (sr / n)))
+    t.g := min (peak, max (0, round (sg / n)))
+    t.b := min (peak, max (0, round (sb / n)))
+    gain += (2.0 * sr - n * t.r) * t.r + (2.0 * sg - n * t.g) * t.g + (2.0 * sb - n * t.b) * t.b
+    if gain > bestGain then
+        bestGain := gain
+        best := t
+    end if
+end consider
+
+function channel (value : int) : int
+    result min (255, round (value * 100 / opacity))
+end channel
+
+procedure composite (t : Triangle)
+    scan (t)
+    const low := max (t.y1, 0)
+    const high := min (t.y3, height) - 1
+    var x1 := width
+    var x2 := 0
+    for y : low .. high
+        if first (y) < last (y) then
+            x1 := min (x1, first (y))
+            x2 := max (x2, last (y))
+        end if
+    end for
+    if x1 >= x2 then
+        return
+    end if
+    const under := Pic.New (left + x1, bottom + low, left + x2 - 1, bottom + high)
+    RGB.SetColour (paint, channel (t.r) / 255, channel (t.g) / 255, channel (t.b) / 255)
+    for y : low .. high
+        if first (y) < last (y) then
+            Draw.Line (left + first (y), bottom + y, left + last (y) - 1, bottom + y, paint)
+            const base := y * width
+            for k : first (y) div block .. (last (y) - 1) div block
+                const j := y * stride + k
+                var sr := sumR (j)
+                var sg := sumG (j)
+                var sb := sumB (j)
+                var delta := sumBias (j)
+                for i : base + max (first (y), k * block) .. base + min (last (y), (k + 1) * block) - 1
+                    sr -= residualR (i)
+                    sg -= residualG (i)
+                    sb -= residualB (i)
+                    delta -= bias (i)
+                    errorSum -= distance (i)
+                    paintPixel (i, targetR (i) - residualR (i) + t.r,
+                        targetG (i) - residualG (i) + t.g, targetB (i) - residualB (i) + t.b)
+                    errorSum += distance (i)
+                    sr += residualR (i)
+                    sg += residualG (i)
+                    sb += residualB (i)
+                    delta += bias (i)
+                end for
+                sumR (j) := sr
+                sumG (j) := sg
+                sumB (j) := sb
+                sumBias (j) := delta
+            end for
+        end if
+    end for
+    const over := Pic.New (left + x1, bottom + low, left + x2 - 1, bottom + high)
+    const glaze := Pic.Blend (over, under, opacity)
+    Pic.Draw (glaze, left + x1, bottom + low, picCopy)
+    Pic.Free (glaze)
+    Pic.Free (over)
+    Pic.Free (under)
+end composite
+
+function seedPixel (draws : int) : int
+    var p := roll (0, samples - 1)
+    for j : 2 .. draws
+        const q := roll (0, samples - 1)
+        if distance (q) > distance (p) then
+            p := q
+        end if
+    end for
+    result p
+end seedPixel
+
+procedure addLayer
+    bestGain := 0
+    var scale := max (4, round (sqrt (samples / (layers + 5)) * 1.25))
+    var focus := -1
+    if layers >= 72 and roll (1, 3) = 1 then
+        focus := seedPixel (192)
+        scale := max (2, scale div 3)
+    end if
+    for trial : 1 .. 12
+        var p := focus
+        if p < 0 then
+            p := seedPixel (8)
+        end if
+        const x := p mod width
+        const y := p div width
+        const size := roll (max (1, scale div 4), scale)
+        const u := roll (-size, size)
+        const v := roll (-size, size)
+        const s := roll (-size, size)
+        const t := roll (-size, size)
+        consider (x + u, y + v, x + s, y + t, x - u - s + 1, y - v - t + 1)
+    end for
+    if bestGain <= 0 then
+        return
+    end if
+    for mutation : 1 .. 36
+        const step := max (1, scale * (39 - mutation) div 48)
+        const dx := roll (-step, step)
+        const dy := roll (-step, step)
+        case mutation mod 3 of
+            label 0 : consider (best.x1 + dx, best.y1 + dy, best.x2, best.y2, best.x3, best.y3)
+            label 1 : consider (best.x1, best.y1, best.x2 + dx, best.y2 + dy, best.x3, best.y3)
+            label 2 : consider (best.x1, best.y1, best.x2, best.y2, best.x3 + dx, best.y3 + dy)
+        end case
+    end for
+    composite (best)
+    layers += 1
+    if layers > upper (history) then
+        new history, max (128, 2 * upper (history))
+    end if
+    history (layers) := best
+end addLayer

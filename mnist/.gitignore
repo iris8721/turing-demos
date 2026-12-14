@@ -1,0 +1,13 @@
+*.exe
+*.wasm
+/mnist_train.csv
+/mnist_model.dat
+/trained.cnn
+/trained.cnn.*
+/trained.vae
+/trained.vae.*
+/ink-*.png
+/models-out/
+/mnist.npz
+/ujipenchars2.txt
+__pycache__/
